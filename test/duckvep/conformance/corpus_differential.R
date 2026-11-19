@@ -1059,6 +1059,9 @@ if (isTRUE(opt$hgvs)) {
     ") t(seq_region, sequence_length, seq_region_name) ORDER BY seq_region"
   )
 }
+# RNA edits replay on the spliced cDNA, so a model that carries them also
+# supplies the cDNA and the coding bounds and genetic code the edits apply to.
+rna_edit_model <- "duckvep_rna_edits" %in% present_relations
 load_queries <- c(
   if (isTRUE(opt$hgvs)) {
     hgvs_region_query
@@ -1075,6 +1078,11 @@ load_queries <- c(
     "SELECT transcript_index, seq_region, transcript_start, transcript_end,",
     "strand, gene_index, transcript_flags, cds_start, cds_end, cds_sequence, codon_table,",
     "pre_cds_sequence, post_cds_sequence",
+    if (rna_edit_model) {
+      ", cdna_sequence, rna_cds_cdna_start, rna_cds_cdna_end, rna_codon_table"
+    } else {
+      ""
+    },
     "FROM",
     model_query_relation("duckvep_transcripts"),
     "ORDER BY seq_region, transcript_start, transcript_index"
@@ -1121,6 +1129,19 @@ if (isTRUE(opt$regulatory)) {
   load_options <- c(
     load_options,
     glue("interval_feature_query := {sql_q(interval_feature_query)}")
+  )
+}
+if (rna_edit_model) {
+  rna_edit_query <- paste(
+    "SELECT transcript_index, cdna_start, cdna_end, expected_substrate,",
+    "alternate_sequence, operation_kind, programme_name, evidence_name,",
+    "boundary_overrides FROM",
+    model_query_relation("duckvep_rna_edits"),
+    "ORDER BY transcript_index, cdna_start DESC"
+  )
+  load_options <- c(
+    load_options,
+    glue("rna_edit_query := {sql_q(rna_edit_query)}")
   )
 }
 if (complete_coverage) {

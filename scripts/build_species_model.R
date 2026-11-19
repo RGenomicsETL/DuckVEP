@@ -43,6 +43,12 @@ dbExecute(con, paste0("CREATE TABLE model_regions AS FROM query(duckvep_ensembl_
   q('core_input'), ", 'reference_chunks', ", q(args[[5L]]), "))"))
 dbExecute(con, paste0("CREATE TABLE model_transcripts AS FROM query(duckvep_ensembl_transcripts_sql(",
   q('core_input'), ", 'reference_chunks', ", q(args[[5L]]), "))"))
+# Transcripts with RNA edits (DUCKVEP_TX_RNA_EDIT, bit 8) take their sequence
+# from the edited cDNA.
+if (dbGetQuery(con, "SELECT count(*) AS n FROM model_transcripts WHERE (transcript_flags & 256) != 0")$n > 0) {
+  dbExecute(con, paste0("CREATE TABLE model_rna_edits AS FROM query(duckvep_ensembl_rna_edits_sql(",
+    q('core_input'), ", 'model_transcripts'))"))
+}
 dbExecute(con, paste0("CREATE TABLE model_receipt AS FROM query(duckvep_model_receipt_sql(",
   "'model_regions', 'model_transcripts', 'ensembl_core', ", q(args[[6L]]), ", ",
   q(args[[5L]]), ", ", q(source_sha), ", ", q(reference_sha), ", ",

@@ -64,6 +64,9 @@ duckvep_model_relations <- function(connection, catalog) {
       "CROSS JOIN UNNEST(peptide_edits) AS u(edit)"
     )
   )
+  if ("model_rna_edits" %in% tables) {
+    projections[["duckvep_rna_edits"]] <- paste("SELECT * FROM", qualify("model_rna_edits"))
+  }
   result[names(projections)] <- paste0("(", projections, ") AS duckvep_prepared")
   result
 }
