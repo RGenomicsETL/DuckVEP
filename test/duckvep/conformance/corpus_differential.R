@@ -83,6 +83,16 @@ op <- add_option(op, "--assembly", default = "GRCh38")
 op <- add_option(op, "--species", default = "homo_sapiens")
 op <- add_option(
   op,
+  "--transcript-set",
+  dest = "transcript_set",
+  default = "ensembl",
+  help = paste(
+    "Transcript set of the VEP cache: ensembl, or refseq for the",
+    "SPECIES_refseq cache read with --refseq [%default]"
+  )
+)
+op <- add_option(
+  op,
   "--cache-version",
   dest = "cache_version",
   default = "",
@@ -396,6 +406,18 @@ if (
   )
 }
 oracle_mode <- if (nzchar(opt$cache_dir)) "cache" else "gff"
+if (!opt$transcript_set %in% c("ensembl", "refseq")) {
+  die("--transcript-set must be ensembl or refseq")
+}
+if (identical(opt$transcript_set, "refseq") && !identical(oracle_mode, "cache")) {
+  die("--transcript-set refseq requires --cache-dir")
+}
+# VEP keeps a RefSeq cache in the directory SPECIES_refseq.
+cache_species <- if (identical(opt$transcript_set, "refseq")) {
+  paste0(opt$species, "_refseq")
+} else {
+  opt$species
+}
 if (
   !isTRUE(opt$source_audit_only) &&
     identical(oracle_mode, "cache") &&
@@ -474,7 +496,7 @@ if (!isTRUE(opt$source_audit_only) && identical(oracle_mode, "cache")) {
   }
   expected_cache_info <- duckvep_evidence_cache_info_path(
     cache_root,
-    opt$species,
+    cache_species,
     expected_cache_version,
     opt$assembly
   )
@@ -511,7 +533,7 @@ if (!isTRUE(opt$source_audit_only) && identical(oracle_mode, "cache")) {
   cache_receipt <- duckvep_evidence_validate_cache_receipt(
     opt$cache_receipt,
     cache_root,
-    opt$species,
+    cache_species,
     expected_cache_version,
     opt$assembly
   )
@@ -2878,7 +2900,8 @@ oracle_details <- if (identical(oracle_mode, "cache")) {
   details <- c(
     "oracle=cache",
     glue("assembly={opt$assembly}"),
-    glue("species={opt$species}")
+    glue("species={opt$species}"),
+    glue("transcript_set={opt$transcript_set}")
   )
   if (nzchar(opt$cache_version)) {
     details <- c(details, glue("cache_version={opt$cache_version}"))
@@ -3022,6 +3045,9 @@ if (identical(oracle_mode, "cache")) {
     "--species",
     opt$species
   )
+  if (identical(opt$transcript_set, "refseq")) {
+    vep_args <- c(vep_args, "--refseq")
+  }
   if (nzchar(opt$cache_version)) {
     vep_args <- c(vep_args, "--cache_version", opt$cache_version)
   }
@@ -3654,7 +3680,7 @@ if (identical(oracle_mode, "cache")) {
   final_cache_receipt <- duckvep_evidence_validate_cache_receipt(
     opt$cache_receipt,
     opt$cache_dir,
-    opt$species,
+    cache_species,
     if (nzchar(opt$cache_version)) opt$cache_version else "116",
     opt$assembly
   )
