@@ -117,8 +117,7 @@ static const char *const transcripts_sql[] = {
 		"t.version AS transcript_version, g.stable_id AS gene_stable_id, ",
 		"g.version AS gene_version, g.biotype AS gene_biotype, ",
 		"r.seq_region, r.seq_region_name, r.sequence_length, r.circular, ",
-		"try_cast(coalesce(ct.codon_table, 1) AS UTINYINT) AS codon_table, "
-		"ct.codon_table AS declared_codon_table ",
+		"try_cast(coalesce(ct.codon_table, 1) AS UTINYINT) AS codon_table ",
 		"FROM eligible_transcripts t JOIN query_table(core_schema || '.gene') g USING (gene_id) ",
 		"JOIN regions r ON r.source_seq_region_id = t.seq_region_id ",
 		"LEFT JOIN sequence_region_codon_tables ct ",
@@ -499,7 +498,7 @@ static const char *const transcripts_sql[] = {
 		"AND p.start_phase IN (-1, 0) AND p.end_phase IN (-1, 0) "
 		"AND (p.transcript_flags & 48) = 0 "
 		"AND NOT coalesce(p.rna_boundary_override, false) "
-		"AND p.declared_codon_table IN (1, 2) "
+		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.cds_cdna_start AS UBIGINT) END AS rna_cds_cdna_start, "
 		"CASE WHEN p.source_translation_id IS NOT NULL AND p.cds_cdna_start > 0 "
@@ -509,7 +508,7 @@ static const char *const transcripts_sql[] = {
 		"AND p.start_phase IN (-1, 0) AND p.end_phase IN (-1, 0) "
 		"AND (p.transcript_flags & 48) = 0 "
 		"AND NOT coalesce(p.rna_boundary_override, false) "
-		"AND p.declared_codon_table IN (1, 2) "
+		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.cds_cdna_end AS UBIGINT) END AS rna_cds_cdna_end, "
 		"CASE WHEN p.source_translation_id IS NOT NULL AND p.cds_cdna_start > 0 "
@@ -519,9 +518,9 @@ static const char *const transcripts_sql[] = {
 		"AND p.start_phase IN (-1, 0) AND p.end_phase IN (-1, 0) "
 		"AND (p.transcript_flags & 48) = 0 "
 		"AND NOT coalesce(p.rna_boundary_override, false) "
-		"AND p.declared_codon_table IN (1, 2) "
+		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
-		"THEN CAST(p.declared_codon_table AS UTINYINT) END AS rna_codon_table, "
+		"THEN CAST(p.codon_table AS UTINYINT) END AS rna_codon_table, "
 		"p.seq_region_name, p.sequence_length, p.source_seq_region_id, p.source_transcript_id, ",
 		"p.transcript_stable_id, p.transcript_version, p.transcript_biotype, ",
 		"p.mane_select_refseq, p.mane_plus_clinical_refseq, ",
