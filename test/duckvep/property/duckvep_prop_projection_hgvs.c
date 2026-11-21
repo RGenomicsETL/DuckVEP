@@ -3022,7 +3022,9 @@ TEST compatibility_policy_inventory_is_versioned(void) {
                    DUCKVEP_COMPAT_HGVS_XAA_AS_TER |
                    DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION |
                    DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED |
-                   DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES);
+                   DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES |
+                   DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA |
+                   DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS);
     duckvep_compat_policy_t vep116 =
         duckvep_compat_policy(DUCKVEP_COMPAT_VEP_116);
     duckvep_compat_policy_t strict =

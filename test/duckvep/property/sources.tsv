@@ -12,3 +12,4 @@ duckvep_prop_haplotype_hgvs.c
 duckvep_prop_circular.c
 duckvep_prop_products.c
 duckvep_prop_product_owner.c
+duckvep_prop_rna_edit_segments.c
