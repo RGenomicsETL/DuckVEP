@@ -3385,25 +3385,45 @@ duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *mo
  * edit relation; a compatibility CDS that the edits lengthened or shortened
  * then disagrees with its exons. Withhold that transcript's sequences, leaving
  * it unresolved, instead of rejecting the model. */
-static void
-duckvep_withhold_undeclared_rna_cds(duckvep_owned_model_t *model)
+static int
+duckvep_rna_cds_undeclared(const duckvep_owned_model_t *model, size_t t)
+{
+	uint32_t start = 0, end = 0;
+	uint8_t phase = 0;
+
+	if (!(model->transcript_flags[t] & DUCKVEP_TX_RNA_EDIT) ||
+	    model->cds_sequence_lengths[t] == 0 ||
+	    (model->rna_presence != NULL && model->rna_presence[t] == 2u))
+		return 0;
+	return !duckvep_project_coding_cdna_bounds(&model->transcripts,
+	    &model->exons, t, &start, &end, NULL, &phase) || end < start ||
+	    (uint64_t)end - start + 1u + phase != model->cds_sequence_lengths[t];
+}
+
+/* A restored snapshot borrows read-only arrays and was withheld before it was
+ * written, so the model arrays are rewritten only when a transcript needs it. */
+static int
+duckvep_withhold_undeclared_rna_cds(duckvep_owned_model_t *model, char *error,
+    size_t error_size)
 {
 	size_t t, kept = 0;
 
 	if (model->cds_sequence_lengths == NULL)
-		return;
+		return 1;
 	for (t = 0; t < model->transcripts.transcript_count; t++) {
-		uint32_t start = 0, end = 0;
-		uint8_t phase = 0;
-		int withhold = 0;
+		if (duckvep_rna_cds_undeclared(model, t))
+			break;
+	}
+	if (t == model->transcripts.transcript_count)
+		return 1;
+	if (model->snapshot_base != NULL) {
+		duckvep_sql_set_error(error, error_size,
+		    "snapshot carries an RNA-edited CDS without its edit programme");
+		return 0;
+	}
+	for (t = 0; t < model->transcripts.transcript_count; t++) {
+		int withhold = duckvep_rna_cds_undeclared(model, t);
 
-		if ((model->transcript_flags[t] & DUCKVEP_TX_RNA_EDIT) &&
-		    model->cds_sequence_lengths[t] != 0 &&
-		    (model->rna_presence == NULL || model->rna_presence[t] != 2u)) {
-			withhold = !duckvep_project_coding_cdna_bounds(&model->transcripts,
-			    &model->exons, t, &start, &end, NULL, &phase) || end < start ||
-			    (uint64_t)end - start + 1u + phase != model->cds_sequence_lengths[t];
-		}
 		if (withhold) {
 			model->cds_sequence_lengths[t] = 0;
 			if (model->pre_cds_sequence_lengths != NULL)
@@ -3431,6 +3451,7 @@ duckvep_withhold_undeclared_rna_cds(duckvep_owned_model_t *model)
 		model->peptide_edit_count = kept;
 		model->sequences.peptide_edit_count = kept;
 	}
+	return 1;
 }
 
 /* Build the haplotype replay views (see duckvep_owned_model_t). */
@@ -3507,7 +3528,10 @@ duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t erro
 		return 0;
 	}
 	duckvep_owned_model_publish(model);
-	duckvep_withhold_undeclared_rna_cds(model);
+	if (!duckvep_withhold_undeclared_rna_cds(model, error, error_size)) {
+		duckvep_owned_model_destroy(model);
+		return 0;
+	}
 	for (transcript = 0;
 	    transcript < model->transcripts.transcript_count; transcript++) {
 		size_t region;
