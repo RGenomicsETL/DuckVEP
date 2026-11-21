@@ -6514,8 +6514,11 @@ DUCKVEP_INTERNAL_API void duckvep_sequence_delta_fill_for_annotation_observed(
      * span cannot cross a cDNA gap or either CDS/UTR boundary, so do not repeat
      * those rare-state mapper probes for every ordinary coding indel. UINT32_MAX
      * means that a standalone/internal caller has supplied no classification
-     * proof and retains the exhaustive behavior. */
+     * proof and retains the exhaustive behavior. An RNA edit inside the CDS
+     * puts a mapper gap inside a wholly-CDS span, so edited transcripts keep
+     * the exhaustive probes too. */
     wholly_cds = classified_region_mask != UINT32_MAX &&
+        !duckvep_transcript_has_cdna_edits(transcripts, tx_idx) &&
         (classified_region_mask & (uint32_t)DUCKVEP_REGION_CDS) != 0u &&
         (classified_region_mask &
             ((uint32_t)DUCKVEP_REGION_INTRON |
