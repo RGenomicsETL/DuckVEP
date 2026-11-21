@@ -269,8 +269,13 @@ duckvep_transcript_edit_status_t duckvep_project_hgvs_transcript_coordinate(
             transcripts, exons, tx_idx, genomic_pos1, out);
     }
     if (out != NULL) memset(out, 0, sizeof *out);
-    if (transcripts->strand == NULL || genomic_pos1 == 0u)
+    if (transcripts->strand == NULL || transcripts->start1 == NULL ||
+        transcripts->end1 == NULL || genomic_pos1 == 0u)
         return DUCKVEP_TRANSCRIPT_EDIT_INVALID_ARG;
+    /* hgvs_transcript bounds the slice position before adding the offset. */
+    if (genomic_pos1 < transcripts->start1[tx_idx] ||
+        genomic_pos1 > transcripts->end1[tx_idx])
+        return DUCKVEP_TRANSCRIPT_EDIT_OUTSIDE_TRANSCRIPT;
     shifted = transcripts->strand[tx_idx] > 0
         ? (int64_t)genomic_pos1 + misalignment
         : (int64_t)genomic_pos1 - misalignment;
