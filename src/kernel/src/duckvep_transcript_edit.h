@@ -42,7 +42,9 @@ typedef enum duckvep_transcript_edit_status {
  * signed HGVS offset: +N follows that exon base in transcript direction and
  * -N precedes it.  VEP resolves an exactly equidistant intronic base toward
  * the lower-genomic exon on '+' and the higher-genomic exon on '-'; the
- * projector reproduces that strand-dependent tie rule.
+ * projector reproduces that strand-dependent tie rule.  An exonic base that
+ * an RNA edit removed has exonic == 0 and intron_offset == 0, with its
+ * unedited (raw) exon cDNA position as cdna_anchor1.
  */
 typedef struct duckvep_transcript_coordinate {
     uint32_t genomic_pos1;

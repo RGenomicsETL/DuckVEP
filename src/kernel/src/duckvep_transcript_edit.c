@@ -185,9 +185,21 @@ duckvep_transcript_edit_status_t duckvep_project_transcript_coordinate(
         *out = result;
         return DUCKVEP_TRANSCRIPT_EDIT_OK;
     }
-    /* An exonic base removed by an RNA edit has no transcript coordinate. */
-    if (duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx, genomic_pos1))
-        return DUCKVEP_TRANSCRIPT_EDIT_INVALID_PROJECTION;
+    /* An exonic base removed by an RNA edit maps to no edited cDNA (an
+     * Ensembl mapper Gap): it is neither exonic nor intronic, and keeps its
+     * unedited exon position as the anchor. */
+    if (duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx, genomic_pos1)) {
+        duckvep_transcript_model_t raw = duckvep_project_unedited_view(transcripts);
+
+        if (!duckvep_project_genomic_to_cdna(&raw, exons, tx_idx, genomic_pos1,
+                                             &cdna, &exon_idx)) {
+            return DUCKVEP_TRANSCRIPT_EDIT_INVALID_PROJECTION;
+        }
+        result.cdna_anchor1 = cdna;
+        result.exon_idx = exon_idx;
+        *out = result;
+        return DUCKVEP_TRANSCRIPT_EDIT_OK;
+    }
 
     for (i = offset; i < offset + count; i++) {
         if (exons->end1[i] < genomic_pos1 &&
@@ -264,6 +276,41 @@ duckvep_transcript_edit_status_t duckvep_project_hgvs_transcript_coordinate(
         : (int64_t)genomic_pos1 - misalignment;
     if (shifted <= 0 || shifted > (int64_t)UINT32_MAX)
         return DUCKVEP_TRANSCRIPT_EDIT_OUTSIDE_TRANSCRIPT;
+    /* _get_cDNA_position walks the exons in ascending genomic order: a base
+     * above the last exon finds none (undef); a base below the first exon
+     * anchors on that exon at its genomic distance. */
+    if ((uint64_t)shifted > transcripts->end1[tx_idx])
+        return DUCKVEP_TRANSCRIPT_EDIT_OUTSIDE_TRANSCRIPT;
+    if ((uint64_t)shifted < transcripts->start1[tx_idx]) {
+        size_t offset;
+        size_t count;
+        size_t i;
+        size_t lowest;
+        uint32_t distance;
+
+        if (out == NULL ||
+            !transcript_edit_model_slice_ok(transcripts, exons, tx_idx,
+                                            &offset, &count)) {
+            return DUCKVEP_TRANSCRIPT_EDIT_INVALID_ARG;
+        }
+        lowest = offset;
+        for (i = offset + 1u; i < offset + count; i++) {
+            if (exons->start1[i] < exons->start1[lowest]) lowest = i;
+        }
+        distance = exons->start1[lowest] - (uint32_t)shifted;
+        if (distance > INT32_MAX) return DUCKVEP_TRANSCRIPT_EDIT_OUT_OF_RANGE;
+        out->genomic_pos1 = (uint32_t)shifted;
+        out->exon_idx = (uint32_t)lowest;
+        out->exonic = 0u;
+        if (transcripts->strand[tx_idx] > 0) {
+            out->cdna_anchor1 = exons->cdna_start1[lowest];
+            out->intron_offset = -(int32_t)distance;
+        } else {
+            out->cdna_anchor1 = exons->cdna_end1[lowest];
+            out->intron_offset = (int32_t)distance;
+        }
+        return DUCKVEP_TRANSCRIPT_EDIT_OK;
+    }
     raw = duckvep_project_unedited_view(transcripts);
     return duckvep_project_transcript_coordinate(
         &raw, exons, tx_idx, (uint32_t)shifted, out);
