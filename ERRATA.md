@@ -313,6 +313,57 @@ The [stop-codon sweep](test/duckvep/conformance/stop_codon_sweep.sh) reproduces 
 chromosome 21 rows; [the findings](test/duckvep/conformance/hgvs-boundary-findings.md)
 give the counts. This does not establish prevalence beyond that chromosome.
 
+### Reverse-strand insertions shifted further than their length
+
+**Classification: potential upstream erratum, reproduced on chromosome 21 with a
+sequence argument; mechanism traced in the installed VEP 116.0 source; no upstream
+acknowledgement. DuckVEP follows the executable.**
+
+`shift_feature_seqs` (`TranscriptVariationAllele.pm` lines 1330–1347) rotates the
+bases of a 3-prime-shifted insertion before protein HGVS replays them. On a
+reverse-strand transcript it rotates `seq_length - shift_length` places. A shift
+longer than the insertion makes that count negative, and the inserted bases are then
+replayed as written, at the shifted position. HGVSc is unaffected, so HGVSc and HGVSp
+describe different edits.
+
+GRCh38, Ensembl 116 cache, each insertion shifted one base further than its length:
+
+| Record | Transcript | VEP HGVSc | VEP HGVSp suffix | Translating the HGVSc edit |
+| --- | --- | --- | --- | --- |
+| `21:33530773 A>ACA` | `ENST00000361093` | `c.710_711dup` | `p.Pro238CysfsTer12` | `p.Pro238ValfsTer12` |
+| `21:41468506 C>CAC` | `ENST00000676973` | `c.1205_1206dup` | `p.Leu403ValfsTer18` | `p.Leu403CysfsTer18` |
+| `21:41473411 G>GCTG` | `ENST00000966231` | `c.739_741dup` | `p.Ser247_Leu248insGln` | `p.Ser247dup` |
+
+In `ENST00000361093` the CDS reads `…TATT GT CCAGCC…` with `GT` at `c.710_711`.
+Duplicating `GT` gives codon 238 `GTC` (Val). VEP's `Codons` value `-/TG` shows the
+written bases instead: `TG` after `c.709` gives `TGT` (Cys).
+
+The rotation is invisible when the bases around the insertion make both orders spell
+the same sequence. `21:33534656 A>ATA` on the same transcript has the same shift and
+both readings give `p.Met114IlefsTer26`.
+
+The behavior is the `DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h); the strict profile rotates
+by the shift. A saturating indel corpus over chromosome 21 exons met the shape on
+225 of 483,785 HGVSp pairs, all on reverse-strand transcripts. That corpus does not
+estimate prevalence in called variants.
+
+### Deletions that start before the transcript
+
+**Classification: observed executable convention.**
+
+HGVSc clamps a deletion that starts outside the transcript to the transcript's first
+base before shifting. Protein HGVS replays the complete shifted deletion when the
+shift places it wholly inside the CDS. The two strings then describe different edits.
+`ENST00000359759` starts at its start codon, `21:45455531`:
+
+| Record | VEP HGVSc | VEP HGVSp suffix |
+| --- | --- | --- |
+| `21:45455529 CGAT>C` | `c.2_3del` | `p.Met1del` |
+| `21:45455529 CGATG>C` | `c.2_4del` | `p.Met1LeufsTer?` |
+
+The rule applies to every transcript, with or without an incomplete CDS start.
+
 ### Upstream known bugs and DuckVEP
 
 VEP publishes a list of known bugs. Where one changes output inside DuckVEP's
