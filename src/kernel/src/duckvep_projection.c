@@ -4,6 +4,7 @@
  */
 #include "duckvep_projection.h"
 #include "duckvep_model_internal.h"
+#include "duckvep_compat.h"
 
 #include <string.h>
 
@@ -1203,6 +1204,18 @@ int duckvep_project_feature_to_cds(
     return *cds_start_out != 0u && *cds_end_out != 0u;
 }
 
+/* Upper cDNA bound of within_cdna: Ensembl compares with the unedited
+ * Transcript::length; the edited length is the strict bound. */
+static uint32_t project_within_cdna_length(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx) {
+    return duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+                                  DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA)
+        ? duckvep_project_unedited_cdna_length(transcripts, exons, tx_idx)
+        : duckvep_project_transcript_cdna_length(transcripts, exons, tx_idx);
+}
+
 int duckvep_project_genomic_within_cdna(
     const duckvep_transcript_model_t *transcripts,
     const duckvep_exon_model_t       *exons,
@@ -1214,7 +1227,7 @@ int duckvep_project_genomic_within_cdna(
                                          genomic_pos, &cdna, NULL)) {
         return 0;
     }
-    return cdna <= duckvep_project_unedited_cdna_length(transcripts, exons, tx_idx);
+    return cdna <= project_within_cdna_length(transcripts, exons, tx_idx);
 }
 
 void duckvep_project_span_cdna_facts(
@@ -1259,7 +1272,7 @@ void duckvep_project_span_cdna_facts(
 
             if (duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
                                                 g, &cdna, NULL)) {
-                within_cdna = (uint8_t)(cdna <= duckvep_project_unedited_cdna_length(
+                within_cdna = (uint8_t)(cdna <= project_within_cdna_length(
                                                     transcripts, exons, tx_idx));
                 break;
             }

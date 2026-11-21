@@ -391,6 +391,58 @@ The behavior is the `DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES` entry of the
 around the RNA edits of chromosome 21 met the shape on 6,077 of 836,655 HGVSc pairs.
 That corpus does not estimate prevalence in called variants.
 
+### HGVSc numbering on a transcript whose RNA edits change its length
+
+**Classification: potential upstream erratum, reproduced on chromosome 21 against the
+VEP 116 RefSeq cache; mechanism traced in the installed VEP 116.0 source; no upstream
+acknowledgement. DuckVEP follows the executable.**
+
+Consequences, CDS and protein positions of such a transcript come from its edited
+genome-to-cDNA map (`TranscriptMapper::_load_mapper`, `TranscriptMapper.pm` lines
+136–235). `hgvs_transcript` (`TranscriptVariationAllele.pm` lines 1515–1526) numbers it
+another way. It adds `get_misalignment_offset` (lines 1594–1624) to the genomic slice
+position and passes the result to `_get_cDNA_position` (lines 2749–2871). That walk uses
+`Exon::cdna_start` from a mapper that ignores the edits, so it counts the unedited exons.
+The offset applies only to `NM_` and `XM_` transcripts. It sums the length change of each
+edit whose start is not after the variant's edited `cdna_start`, and a poly(A) tail counts.
+An exonic SNV in the CDS is the exception: it prints the edited CDS position.
+
+| Record | Transcript | VEP | Edited map |
+| --- | --- | --- | --- |
+| `21:45504530 G>A` | `NM_030582.4` | `intergenic_variant`, `c.3382G>A` | base deleted from the cDNA |
+| `21:45504535 A>C` | `NM_030582.4` | `synonymous_variant`, `c.3378A>C` | edited CDS base 3378 |
+| `21:45505139 C>CC` | `NM_030582.4` | `c.3409-4dup`, `p.Lys1136GlnfsTer128` | exonic, edited cDNA 3409 |
+| `21:37223420 T>G` | `NM_001331018.1` | `c.*2123+19A>C` | last exon base |
+
+`NM_030582.4` loses cDNA 3387–3395 to a 9-base deletion edit. Bases after the deletion
+are moved 9 positions upstream in the unedited walk, so an exonic insertion near the next
+exon start prints as intronic. On `NM_001331018.1` a 1-base insertion and an 18-base tail
+move the last base 19 bases past the transcript, where the walk anchors on the last exon.
+
+The behavior is the `DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h). Without it DuckVEP numbers
+HGVSc on the edited cDNA, and a base that an edit removed has no HGVSc.
+
+### The cDNA bound of a transcript lengthened by RNA edits
+
+**Classification: potential upstream erratum, reproduced on chromosome 21 against the
+VEP 116 RefSeq cache; mechanism traced in the installed VEP 116.0 source; no upstream
+acknowledgement. DuckVEP follows the executable.**
+
+`within_cdna` (`VariationEffect.pm` lines 670–694) accepts a mapped cDNA coordinate only
+when it is not after `Transcript::length`. That length is the sum of the exon lengths,
+without the edits. The coordinate comes from the edited mapper. When insertion edits
+lengthen the transcript, its last genomic bases map past that bound. They then match no
+transcript term, and VEP reports `intergenic_variant` for the transcript.
+
+| Record | Transcript | VEP consequence | Edited cDNA |
+| --- | --- | --- | --- |
+| `21:37223420 T>G` | `NM_001331018.1` | `intergenic_variant` | last base, after a 1-base insertion |
+
+The behavior is the `DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h). Without it the bound is the
+edited transcript length, and these bases are `3_prime_UTR_variant`.
+
 ### Upstream known bugs and DuckVEP
 
 VEP publishes a list of known bugs. Where one changes output inside DuckVEP's

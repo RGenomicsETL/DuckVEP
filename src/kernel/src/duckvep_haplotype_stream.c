@@ -2041,6 +2041,16 @@ static void finish_prediction(duckvep_haplotype_stream_t *s, duckvep_haplotype_l
             leaf->nmd = DUCKVEP_HAPLOTYPE_NMD_UNKNOWN;
         }
     }
+    /* Haplotype CDS replay and NMD geometry walk the exons linearly; a
+     * transcript whose RNA edits change its length has no such walk. */
+    if (duckvep_transcript_has_cdna_edits(s->carriers.model, tx) &&
+        (leaf->path_status == DUCKVEP_PREDICTION_PREDICTED ||
+         leaf->path_status == DUCKVEP_PREDICTION_ELIGIBLE)) {
+        leaf->path_status = DUCKVEP_PREDICTION_UNSUPPORTED_CONTEXT;
+        leaf->path_reason = DUCKVEP_REASON_UNSUPPORTED_CURATED_EDIT;
+        leaf->haplotype_so_mask = 0u;
+        leaf->nmd = DUCKVEP_HAPLOTYPE_NMD_UNKNOWN;
+    }
     leaf->prediction_status = leaf->path_status;
     leaf->prediction_reason = leaf->path_reason;
     uint32_t id = leaf->carriers.first_call;

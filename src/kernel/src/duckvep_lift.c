@@ -1,5 +1,6 @@
 /* duckvep_lift.c — see duckvep_lift.h. Pure C over borrowed views. */
 #include "duckvep_lift.h"
+#include "duckvep_projection.h"
 #include "duckvep_budget.h"
 #include "duckvep_hgvs.h"
 
@@ -417,6 +418,13 @@ duckvep_status_t duckvep_lift_open(
     for (index = 0u; index < total; index++) {
         uint32_t t = plan.entries[index].source;
 
+        /* The lifted views carry no cDNA edit relation; a circular
+         * transcript that needs one cannot be lifted faithfully. */
+        if (duckvep_transcript_has_cdna_edits(transcripts, t)) {
+            status = lift_fail(error, DUCKVEP_ERR_MODEL_INVALID, DVW_LIFT_ROW,
+                               "circular transcript carries length-changing RNA edits");
+            goto plan_done;
+        }
         plan.exons += transcripts->exon_count[t];
         if (have_mirna) {
             plan.mirna += transcripts->mature_mirna_offset[t + 1u] -

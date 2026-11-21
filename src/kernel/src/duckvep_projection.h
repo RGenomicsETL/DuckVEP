@@ -76,8 +76,8 @@ duckvep_transcript_model_t duckvep_project_unedited_view(
     const duckvep_transcript_model_t *transcripts);
 
 /* Ensembl within_cdna for one genomic base: it maps to cDNA at a position not
- * beyond the unedited transcript length (VariationEffect::within_cdna compares
- * the edited mapper's coordinate with Transcript::length). */
+ * beyond the transcript length. Under DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA
+ * that length is the unedited one, as in VariationEffect::within_cdna. */
 int duckvep_project_genomic_within_cdna(
     const duckvep_transcript_model_t *transcripts,
     const duckvep_exon_model_t       *exons,

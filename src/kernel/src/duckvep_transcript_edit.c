@@ -4,6 +4,7 @@
 #include "duckvep_transcript_edit.h"
 
 #include "duckvep_projection.h"
+#include "duckvep_compat.h"
 
 #include <limits.h>
 #include <string.h>
@@ -262,11 +263,23 @@ duckvep_transcript_edit_status_t duckvep_project_hgvs_transcript_coordinate(
     duckvep_transcript_coordinate_t  *out) {
 
     duckvep_transcript_model_t raw;
+    duckvep_transcript_edit_status_t status;
     int64_t shifted;
 
     if (!duckvep_transcript_has_cdna_edits(transcripts, tx_idx)) {
         return duckvep_project_transcript_coordinate(
             transcripts, exons, tx_idx, genomic_pos1, out);
+    }
+    if (!duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+                                DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS)) {
+        /* Edited-axis numbering: a base removed by an edit has none. */
+        status = duckvep_project_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_pos1, out);
+        if (status == DUCKVEP_TRANSCRIPT_EDIT_OK && out->exonic == 0u &&
+            out->intron_offset == 0) {
+            return DUCKVEP_TRANSCRIPT_EDIT_INVALID_PROJECTION;
+        }
+        return status;
     }
     if (out != NULL) memset(out, 0, sizeof *out);
     if (transcripts->strand == NULL || transcripts->start1 == NULL ||

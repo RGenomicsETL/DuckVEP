@@ -202,10 +202,13 @@ duckvep_project_transcript_coordinate(
 
 /* Transcript coordinate printed by TranscriptVariationAllele::hgvs_transcript
  * through _get_cDNA_position. On a transcript with length-changing RNA edits
- * Ensembl walks the unedited exons (Exon::cdna_start ignores edits) from the
- * genomic base moved `misalignment` bases downstream in transcript direction
+ * under DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS, Ensembl walks the
+ * unedited exons (Exon::cdna_start ignores edits) from the genomic base moved
+ * `misalignment` bases downstream in transcript direction
  * (duckvep_project_hgvs_misalignment); the result is on the raw exon axis.
- * Any other transcript returns duckvep_project_transcript_coordinate(). */
+ * Without that policy the coordinate is on the edited axis and a base that an
+ * edit removed has none. Any other transcript returns
+ * duckvep_project_transcript_coordinate(). */
 DUCKVEP_INTERNAL_API duckvep_transcript_edit_status_t
 duckvep_project_hgvs_transcript_coordinate(
     const duckvep_transcript_model_t *transcripts,

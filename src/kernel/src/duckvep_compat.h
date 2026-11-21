@@ -39,7 +39,16 @@ typedef enum duckvep_compat_flag {
     /* On a transcript with an _rna_edit attribute, hgvs_transcript places
      * and classifies the clipped, shifted edit and then overwrites both
      * notation alleles with the row's whole feature alleles. */
-    DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES = UINT32_C(1) << 7
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES = UINT32_C(1) << 7,
+    /* VariationEffect::within_cdna compares the edited mapper coordinate with
+     * Transcript::length, the unedited exon sum. On a transcript whose RNA
+     * edits lengthen it, its last genomic bases fail the bound. */
+    DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA = UINT32_C(1) << 8,
+    /* hgvs_transcript numbers a transcript with RNA edits by walking the
+     * unedited exons (Exon::cdna_start ignores edits) from the slice position
+     * moved by get_misalignment_offset, which counts only edits at or before
+     * the edited cdna_start and applies only to NM_/XM_ transcripts. */
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS = UINT32_C(1) << 9
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -70,7 +79,9 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_HGVS_XAA_AS_TER |
                        DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION |
                        DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED |
-                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES);
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES |
+                       DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA |
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS);
     }
     return policy;
 }
