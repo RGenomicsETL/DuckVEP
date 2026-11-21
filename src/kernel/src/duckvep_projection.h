@@ -94,6 +94,14 @@ void duckvep_project_span_cdna_facts(
     uint8_t                          *within_cdna_out,
     uint8_t                          *within_cds_out);
 
+/* 1 when an exonic genomic base maps to no cDNA because an RNA edit removed
+ * it (a TranscriptMapper Gap inside an exon). */
+int duckvep_project_genomic_in_cdna_gap(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos);
+
 /* Map a genomic base to cDNA. Returns 1 if the position is exonic for tx_idx
  * and maps to cDNA, else 0. `exon_idx_out` is optional. */
 int duckvep_project_genomic_to_cdna(

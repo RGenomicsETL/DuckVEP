@@ -700,9 +700,18 @@ static int delta_feature_length_change_mapper_gap_fill(
         transcripts->cds_start1 == NULL || transcripts->cds_end1 == NULL ||
         variant_idx >= v->count || tx_idx >= transcripts->transcript_count ||
         (strand != (int8_t)1 && strand != (int8_t)-1) || event->interbase ||
-        event->ref_diff_length == event->alt_diff_length ||
         event->feature_start1 == 0u ||
         event->feature_end1 < event->feature_start1) {
+        return 0;
+    }
+    /* Equal-length substitutions enter only when an endpoint sits in a Gap
+     * that an RNA edit left inside an exon; every other equal-length shape
+     * keeps its substitution route. */
+    if (event->ref_diff_length == event->alt_diff_length &&
+        !duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx,
+                                             event->feature_start1) &&
+        !duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx,
+                                             event->feature_end1)) {
         return 0;
     }
 

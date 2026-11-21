@@ -1281,3 +1281,28 @@ void duckvep_project_span_cdna_facts(
     if (within_cdna_out != NULL) *within_cdna_out = within_cdna;
     if (within_cds_out != NULL) *within_cds_out = within_cds;
 }
+
+int duckvep_project_genomic_in_cdna_gap(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos) {
+    size_t off;
+    size_t cnt;
+    size_t e;
+    uint32_t cdna = 0u;
+
+    if (!duckvep_transcript_has_cdna_edits(transcripts, tx_idx) ||
+        !valid_tx_exon_slice(transcripts, exons, tx_idx, &off, &cnt) ||
+        duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                                        genomic_pos, &cdna, NULL)) {
+        return 0;
+    }
+    for (e = 0u; e < cnt; e++) {
+        if (exons->start1[off + e] <= genomic_pos &&
+            genomic_pos <= exons->end1[off + e]) {
+            return 1;
+        }
+    }
+    return 0;
+}
