@@ -43,8 +43,40 @@ typedef struct duckvep_coding_projection {
     uint8_t  phase_offset;    /* positive phase selected by the producing projector */
 } duckvep_coding_projection_t;
 
-/* Map a genomic base to cDNA. Returns 1 if the position is exonic for tx_idx,
- * else 0. `exon_idx_out` is optional. */
+/* Edited-axis primitives over the transcript's cdna_edit_* relation (see
+ * duckvep_transcript_model_t). Raw positions are the exon cdna_start1/cdna_end1
+ * axis; edited positions are the cDNA every projector below reports. On a
+ * transcript without edits both maps are the identity. A raw base removed by
+ * an edit, or an edited base inserted by one, has no counterpart: the map
+ * returns 0. */
+int duckvep_transcript_has_cdna_edits(const duckvep_transcript_model_t *transcripts,
+                                      size_t tx_idx);
+int duckvep_project_raw_to_edited_cdna(const duckvep_transcript_model_t *transcripts,
+                                       size_t tx_idx,
+                                       uint32_t raw_pos,
+                                       uint32_t *edited_pos_out);
+int duckvep_project_edited_to_raw_cdna(const duckvep_transcript_model_t *transcripts,
+                                       size_t tx_idx,
+                                       uint32_t edited_pos,
+                                       uint32_t *raw_pos_out);
+/* Edited spliced cDNA length, and the unedited length (sum of exon lengths,
+ * Ensembl Transcript::length). Both are 0 for an invalid transcript. */
+uint32_t duckvep_project_transcript_cdna_length(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx);
+uint32_t duckvep_project_unedited_cdna_length(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx);
+/* Copy of `transcripts` without the edit relation: projection through it
+ * walks the raw exon axis (Ensembl Exon::cdna_start on a transcript whose
+ * mapper ignores edits) while keeping the prepared edited CDS origin. */
+duckvep_transcript_model_t duckvep_project_unedited_view(
+    const duckvep_transcript_model_t *transcripts);
+
+/* Map a genomic base to cDNA. Returns 1 if the position is exonic for tx_idx
+ * and maps to cDNA, else 0. `exon_idx_out` is optional. */
 int duckvep_project_genomic_to_cdna(
     const duckvep_transcript_model_t *transcripts,
     const duckvep_exon_model_t       *exons,

@@ -133,7 +133,205 @@ DUCKVEP_INTERNAL_API duckvep_status_t duckvep_model_validate_transcript_layout(
                     DVW_MODEL_CDS_PROJECTION,
                     "CDS endpoint does not project into an exon");
     }
+    if (transcripts->cdna_edit_offset != NULL) {
+        size_t first = transcripts->cdna_edit_offset[t];
+        size_t last = transcripts->cdna_edit_offset[t + 1u];
+        uint64_t raw_length;
+        uint64_t edited_length;
+        uint64_t next_free = 1u;
+        size_t i;
+
+        if (last < first || last > transcripts->cdna_edit_count ||
+            (last > first && (transcripts->cdna_edit_start1 == NULL ||
+                              transcripts->cdna_edit_delta == NULL ||
+                              exons->cdna_end1 == NULL || ecnt == 0u))) {
+            return layout_fail(error, DUCKVEP_ERR_MODEL_INVALID,
+                        DVW_MODEL_CDNA_LAYOUT,
+                        "transcript cDNA edit slice is out of range");
+        }
+        raw_length = last > first ? exons->cdna_end1[eoff + ecnt - 1u] : 0u;
+        edited_length = raw_length;
+        for (i = first; i < last; i++) {
+            uint64_t start = transcripts->cdna_edit_start1[i];
+            int32_t delta = transcripts->cdna_edit_delta[i];
+            uint64_t removed = delta < 0 ? (uint64_t)(-(int64_t)delta) : 0u;
+
+            if (delta == 0 || start < next_free ||
+                start + removed - (removed != 0u) > raw_length ||
+                (delta > 0 && start > raw_length + 1u)) {
+                return layout_fail(error, DUCKVEP_ERR_MODEL_INVALID,
+                            DVW_MODEL_CDNA_LAYOUT,
+                            "transcript cDNA edits overlap or leave the exons");
+            }
+            next_free = start + (removed != 0u ? removed : 1u);
+            /* Bases appended after the last exon base are outside every exon
+             * segment (TranscriptMapper never consumes them). */
+            if (start <= raw_length) {
+                edited_length = delta > 0 ? edited_length + (uint64_t)delta
+                                          : edited_length - removed;
+            }
+        }
+        if (last > first && (edited_length == 0u || edited_length > UINT32_MAX)) {
+            return layout_fail(error, DUCKVEP_ERR_MODEL_INVALID,
+                        DVW_MODEL_CDNA_LAYOUT,
+                        "transcript cDNA edits leave an empty or oversized cDNA");
+        }
+    }
     return DUCKVEP_OK;
+}
+
+static int tx_cdna_edit_slice(const duckvep_transcript_model_t *tx,
+                              size_t tx_idx,
+                              size_t *first_out,
+                              size_t *last_out) {
+    size_t first;
+    size_t last;
+
+    if (tx == NULL || tx->cdna_edit_offset == NULL ||
+        tx->cdna_edit_start1 == NULL || tx->cdna_edit_delta == NULL ||
+        tx_idx >= tx->transcript_count) {
+        return 0;
+    }
+    first = tx->cdna_edit_offset[tx_idx];
+    last = tx->cdna_edit_offset[tx_idx + 1u];
+    if (last <= first || last > tx->cdna_edit_count) return 0;
+    *first_out = first;
+    *last_out = last;
+    return 1;
+}
+
+int duckvep_transcript_has_cdna_edits(const duckvep_transcript_model_t *transcripts,
+                                      size_t tx_idx) {
+    size_t first;
+    size_t last;
+    return tx_cdna_edit_slice(transcripts, tx_idx, &first, &last);
+}
+
+int duckvep_project_raw_to_edited_cdna(const duckvep_transcript_model_t *transcripts,
+                                       size_t tx_idx,
+                                       uint32_t raw_pos,
+                                       uint32_t *edited_pos_out) {
+    size_t first;
+    size_t last;
+    size_t i;
+    int64_t shift = 0;
+    int64_t edited;
+
+    if (edited_pos_out == NULL) return 0;
+    *edited_pos_out = 0u;
+    if (raw_pos == 0u) return 0;
+    if (!tx_cdna_edit_slice(transcripts, tx_idx, &first, &last)) {
+        *edited_pos_out = raw_pos;
+        return 1;
+    }
+    for (i = first; i < last; i++) {
+        uint32_t start = transcripts->cdna_edit_start1[i];
+        int32_t delta = transcripts->cdna_edit_delta[i];
+
+        if (raw_pos < start) break;
+        if (delta < 0 && (uint64_t)raw_pos - start < (uint64_t)(-(int64_t)delta))
+            return 0;
+        shift += delta;
+    }
+    edited = (int64_t)raw_pos + shift;
+    if (edited <= 0 || edited > (int64_t)UINT32_MAX) return 0;
+    *edited_pos_out = (uint32_t)edited;
+    return 1;
+}
+
+int duckvep_project_edited_to_raw_cdna(const duckvep_transcript_model_t *transcripts,
+                                       size_t tx_idx,
+                                       uint32_t edited_pos,
+                                       uint32_t *raw_pos_out) {
+    size_t first;
+    size_t last;
+    size_t i;
+    int64_t shift = 0;
+    int64_t raw;
+
+    if (raw_pos_out == NULL) return 0;
+    *raw_pos_out = 0u;
+    if (edited_pos == 0u) return 0;
+    if (!tx_cdna_edit_slice(transcripts, tx_idx, &first, &last)) {
+        *raw_pos_out = edited_pos;
+        return 1;
+    }
+    for (i = first; i < last; i++) {
+        int64_t edited_start = (int64_t)transcripts->cdna_edit_start1[i] + shift;
+        int32_t delta = transcripts->cdna_edit_delta[i];
+
+        if ((int64_t)edited_pos < edited_start) break;
+        if (delta > 0 && (int64_t)edited_pos < edited_start + delta) return 0;
+        shift += delta;
+    }
+    raw = (int64_t)edited_pos - shift;
+    if (raw <= 0 || raw > (int64_t)UINT32_MAX) return 0;
+    *raw_pos_out = (uint32_t)raw;
+    return 1;
+}
+
+uint32_t duckvep_project_transcript_cdna_length(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx) {
+    size_t off;
+    size_t cnt;
+    size_t first;
+    size_t last;
+    int64_t length;
+
+    if (transcripts == NULL || exons == NULL || exons->cdna_end1 == NULL ||
+        transcripts->exon_offset == NULL || transcripts->exon_count == NULL ||
+        tx_idx >= transcripts->transcript_count) {
+        return 0u;
+    }
+    off = (size_t)transcripts->exon_offset[tx_idx];
+    cnt = (size_t)transcripts->exon_count[tx_idx];
+    if (cnt == 0u || off > exons->exon_count || cnt > exons->exon_count - off)
+        return 0u;
+    length = (int64_t)exons->cdna_end1[off + cnt - 1u];
+    if (tx_cdna_edit_slice(transcripts, tx_idx, &first, &last)) {
+        size_t i;
+        uint32_t raw_length = exons->cdna_end1[off + cnt - 1u];
+        for (i = first; i < last; i++) {
+            if (transcripts->cdna_edit_start1[i] <= raw_length)
+                length += transcripts->cdna_edit_delta[i];
+        }
+    }
+    return length > 0 && length <= (int64_t)UINT32_MAX ? (uint32_t)length : 0u;
+}
+
+uint32_t duckvep_project_unedited_cdna_length(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx) {
+    size_t off;
+    size_t cnt;
+
+    if (transcripts == NULL || exons == NULL || exons->cdna_end1 == NULL ||
+        transcripts->exon_offset == NULL || transcripts->exon_count == NULL ||
+        tx_idx >= transcripts->transcript_count) {
+        return 0u;
+    }
+    off = (size_t)transcripts->exon_offset[tx_idx];
+    cnt = (size_t)transcripts->exon_count[tx_idx];
+    if (cnt == 0u || off > exons->exon_count || cnt > exons->exon_count - off)
+        return 0u;
+    return exons->cdna_end1[off + cnt - 1u];
+}
+
+duckvep_transcript_model_t duckvep_project_unedited_view(
+    const duckvep_transcript_model_t *transcripts) {
+    duckvep_transcript_model_t view;
+
+    memset(&view, 0, sizeof(view));
+    if (transcripts == NULL) return view;
+    view = *transcripts;
+    view.cdna_edit_offset = NULL;
+    view.cdna_edit_start1 = NULL;
+    view.cdna_edit_delta = NULL;
+    view.cdna_edit_count = 0u;
+    return view;
 }
 
 static int valid_tx_exon_slice(const duckvep_transcript_model_t *tx,
@@ -220,6 +418,8 @@ int duckvep_project_genomic_to_cdna(
         cdna = fwd ? (uint32_t)(cs + (genomic_pos - es))
                    : (uint32_t)(cs + (ee - genomic_pos));
         if (cdna > ce) return 0;
+        if (!duckvep_project_raw_to_edited_cdna(transcripts, tx_idx, cdna, &cdna))
+            return 0;
         *cdna_pos_out = cdna;
         if (exon_idx_out != NULL) *exon_idx_out = (uint32_t)i;
         return 1;
@@ -245,6 +445,8 @@ int duckvep_project_cdna_to_genomic(
     *genomic_pos_out = 0u;
     if (exon_idx_out != NULL) *exon_idx_out = 0u;
     if (!valid_tx_exon_slice(transcripts, exons, tx_idx, &off, &cnt)) return 0;
+    if (!duckvep_project_edited_to_raw_cdna(transcripts, tx_idx, cdna_pos, &cdna_pos))
+        return 0;
 
     fwd = transcripts->strand[tx_idx] >= 0;
     lo = 0u;

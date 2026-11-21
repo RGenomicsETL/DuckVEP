@@ -245,7 +245,8 @@ duckvep_transcript_sequence_status_t duckvep_transcript_sequence_open(
     }
     phase = exons->phase[coding_start_exon];
     out->phase_offset = phase > 0 ? (uint8_t)phase : 0u;
-    expected_post = (uint64_t)exons->cdna_end1[exon_off + exon_count - 1u] -
+    expected_post = (uint64_t)duckvep_project_transcript_cdna_length(
+                        transcripts, exons, tx_idx) -
                     (uint64_t)coding_end_cdna;
     if ((uint64_t)seq->pre_cds_length[tx_idx] !=
             (uint64_t)coding_start_cdna - 1u ||
@@ -1175,8 +1176,8 @@ static int delta_prepared_coding_bounds(
         exon_count > exons->exon_count - exon_offset) {
         return 0;
     }
-    transcript_cdna_length =
-        (uint64_t)exons->cdna_end1[exon_offset + exon_count - 1u];
+    transcript_cdna_length = (uint64_t)duckvep_project_transcript_cdna_length(
+        transcripts, exons, tx_idx);
     start = (uint64_t)seq->pre_cds_length[tx_idx] + 1u;
     if ((uint64_t)seq->post_cds_length[tx_idx] >= transcript_cdna_length) {
         return 0;
@@ -1235,7 +1236,10 @@ static int delta_project_genomic_to_cdna_in_exon(
         ? cdna_start + (genomic_pos - exon_start)
         : cdna_start + (exon_end - genomic_pos);
     if (projected > (uint64_t)cdna_end || projected > UINT32_MAX) return 0;
-    *cdna_pos = (uint32_t)projected;
+    if (!duckvep_project_raw_to_edited_cdna(transcripts, tx_idx,
+                                            (uint32_t)projected, cdna_pos)) {
+        return 0;
+    }
     if (exon_idx != NULL) *exon_idx = exon_hint;
     return 1;
 }
@@ -1328,6 +1332,17 @@ static int delta_project_prepared_event_to_cds(
     if (min_cds == 0u || (uint64_t)max_cds > (uint64_t)cds_len ||
         max_cds - min_cds + 1u != (uint32_t)event->ref_diff_length) {
         return 0;
+    }
+    if (duckvep_transcript_has_cdna_edits(transcripts, tx_idx)) {
+        duckvep_coding_projection_t last;
+
+        /* An edit inside the span breaks the linear genomic-to-CDS run. */
+        if (!delta_project_prepared_coding_base(
+                transcripts, exons, seq, tx_idx, cds_len, first.exon_idx,
+                (uint32_t)genomic_end, &last) ||
+            last.cds_pos != last_cds) {
+            return 0;
+        }
     }
     *cds_start_out = min_cds;
     *cds_end_out = max_cds;

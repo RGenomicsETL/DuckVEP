@@ -262,6 +262,21 @@ typedef struct duckvep_transcript_model {
     const uint32_t *mature_mirna_start1;
     const uint32_t *mature_mirna_end1;
     size_t          mature_mirna_count;
+    /* Optional length-changing RNA edits inside the spliced transcript, the
+     * Ensembl TranscriptMapper segment split. Exon cdna_start1/cdna_end1 stay
+     * on the unedited (raw) cDNA axis; every other cDNA, CDS and protein
+     * coordinate is on the edited axis. Transcript t owns edits
+     * [cdna_edit_offset[t], cdna_edit_offset[t + 1]), sorted by raw start and
+     * non-overlapping. Edit i acts at raw cDNA base cdna_edit_start1[i] and
+     * changes the length by cdna_edit_delta[i] (never 0): a positive delta
+     * inserts that many cDNA bases before the raw base, which then maps to no
+     * genome; a negative delta removes -delta raw bases starting there, whose
+     * genomic bases then map to no cDNA. A NULL offset array means every
+     * transcript maps its cDNA one-to-one onto its exons. */
+    const uint32_t *cdna_edit_offset;
+    const uint32_t *cdna_edit_start1;
+    const int32_t  *cdna_edit_delta;
+    size_t          cdna_edit_count;
 } duckvep_transcript_model_t;
 
 /* Borrowed, start-sorted Ensembl RegulatoryFeature/MotifFeature view. The row

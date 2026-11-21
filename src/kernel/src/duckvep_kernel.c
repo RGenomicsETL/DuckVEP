@@ -217,27 +217,16 @@ static int model_genomic_to_cdna(
     uint32_t                         *cdna_pos,
     size_t                           *exon_idx) {
 
-    size_t offset = (size_t)transcripts->exon_offset[tx_idx];
-    size_t count = (size_t)transcripts->exon_count[tx_idx];
-    size_t i;
+    uint32_t exon = 0u;
 
     if (cdna_pos == NULL || exons->cdna_start1 == NULL ||
         exons->cdna_end1 == NULL) return 0;
-    for (i = offset; i < offset + count; i++) {
-        uint32_t position;
-
-        if (genomic_pos < exons->start1[i] || genomic_pos > exons->end1[i]) continue;
-        position = transcripts->strand[tx_idx] > 0
-            ? exons->cdna_start1[i] + genomic_pos - exons->start1[i]
-            : exons->cdna_start1[i] + exons->end1[i] - genomic_pos;
-        if (position < exons->cdna_start1[i] || position > exons->cdna_end1[i]) {
-            return 0;
-        }
-        *cdna_pos = position;
-        if (exon_idx != NULL) *exon_idx = i;
-        return 1;
+    if (!duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                                         genomic_pos, cdna_pos, &exon)) {
+        return 0;
     }
-    return 0;
+    if (exon_idx != NULL) *exon_idx = (size_t)exon;
+    return 1;
 }
 
 /* A stored sequence byte is valid when, ignoring case, it is A, C, G, T or N. The flank and CDS pools are the bulk
@@ -678,9 +667,8 @@ duckvep_status_t duckvep_model_open(
                 }
                 expected_pre_len = (uint64_t)coding_start_cdna - 1u;
                 expected_post_len =
-                    (uint64_t)exons->cdna_end1[
-                        (size_t)transcripts->exon_offset[t] +
-                        (size_t)transcripts->exon_count[t] - 1u] -
+                    (uint64_t)duckvep_project_transcript_cdna_length(
+                        transcripts, exons, t) -
                     (uint64_t)coding_end_cdna;
                 if ((seq->flanks_complete != 0u &&
                      (pre_len != expected_pre_len ||

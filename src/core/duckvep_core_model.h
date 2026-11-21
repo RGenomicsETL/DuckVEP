@@ -105,6 +105,13 @@ typedef struct duckvep_owned_model {
 	uint32_t *rna_alt_lengths;
 	uint8_t *rna_alt_bytes;
 	size_t rna_count, rna_alt_bytes_length;
+	/* Kernel edit relation derived from the RNA programme at finish: the
+	 * length-changing edits inside the exons (see duckvep_transcript_model_t).
+	 * NULL when no transcript carries one. */
+	uint32_t *cdna_edit_offsets;
+	uint32_t *cdna_edit_starts;
+	int32_t *cdna_edit_deltas;
+	size_t cdna_edit_count;
 	uint8_t *cds_sequence_bytes;
 	size_t cds_sequence_length;
 	uint8_t *cdna_sequence_bytes;
