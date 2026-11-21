@@ -454,6 +454,11 @@ duckvep_owned_model_destroy(duckvep_owned_model_t *model)
 	duckvep_model_array_free(model, model->cdna_edit_starts);
 	duckvep_model_array_free(model, model->cdna_edit_deltas);
 	duckvep_model_array_free(model, model->cdna_edit_misalignments);
+	duckvep_model_array_free(model, model->haplotype_cds_cdna_starts);
+	duckvep_model_array_free(model, model->haplotype_cds_cdna_ends);
+	duckvep_model_array_free(model, model->haplotype_cds_lengths);
+	duckvep_model_array_free(model, model->haplotype_pre_cds_lengths);
+	duckvep_model_array_free(model, model->haplotype_post_cds_lengths);
 	duckvep_model_array_free(model, model->cds_sequence_bytes);
 	duckvep_model_array_free(model, model->cdna_sequence_bytes);
 	duckvep_model_array_free(model, model->flank_sequence_bytes);
@@ -3375,6 +3380,120 @@ duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *mo
 	return 1;
 }
 
+
+/* A transcript flagged with RNA edits whose programme was not loaded has no
+ * edit relation; a compatibility CDS that the edits lengthened or shortened
+ * then disagrees with its exons. Withhold that transcript's sequences, leaving
+ * it unresolved, instead of rejecting the model. */
+static void
+duckvep_withhold_undeclared_rna_cds(duckvep_owned_model_t *model)
+{
+	size_t t, kept = 0;
+
+	if (model->cds_sequence_lengths == NULL)
+		return;
+	for (t = 0; t < model->transcripts.transcript_count; t++) {
+		uint32_t start = 0, end = 0;
+		uint8_t phase = 0;
+		int withhold = 0;
+
+		if ((model->transcript_flags[t] & DUCKVEP_TX_RNA_EDIT) &&
+		    model->cds_sequence_lengths[t] != 0 &&
+		    (model->rna_presence == NULL || model->rna_presence[t] != 2u)) {
+			withhold = !duckvep_project_coding_cdna_bounds(&model->transcripts,
+			    &model->exons, t, &start, &end, NULL, &phase) || end < start ||
+			    (uint64_t)end - start + 1u + phase != model->cds_sequence_lengths[t];
+		}
+		if (withhold) {
+			model->cds_sequence_lengths[t] = 0;
+			if (model->pre_cds_sequence_lengths != NULL)
+				model->pre_cds_sequence_lengths[t] = 0;
+			if (model->post_cds_sequence_lengths != NULL)
+				model->post_cds_sequence_lengths[t] = 0;
+		}
+		/* Peptide edits belong to the withheld translation too. */
+		if (model->peptide_edit_offsets != NULL) {
+			size_t first = model->peptide_edit_offsets[t];
+			size_t last = model->peptide_edit_offsets[t + 1u];
+			size_t i;
+
+			model->peptide_edit_offsets[t] = (uint32_t)kept;
+			for (i = first; !withhold && i < last; i++, kept++) {
+				model->peptide_edit_positions[kept] = model->peptide_edit_positions[i];
+				model->peptide_edit_alts[kept] = model->peptide_edit_alts[i];
+				if (model->peptide_edit_codes != NULL)
+					model->peptide_edit_codes[kept] = model->peptide_edit_codes[i];
+			}
+		}
+	}
+	if (model->peptide_edit_offsets != NULL) {
+		model->peptide_edit_offsets[model->transcripts.transcript_count] = (uint32_t)kept;
+		model->peptide_edit_count = kept;
+		model->sequences.peptide_edit_count = kept;
+	}
+}
+
+/* Build the haplotype replay views (see duckvep_owned_model_t). */
+static int
+duckvep_haplotype_views_build(duckvep_owned_model_t *model, char *error, size_t error_size)
+{
+	const size_t transcripts = model->transcripts.transcript_count;
+	size_t t;
+	int withheld = 0;
+
+	model->haplotype_transcripts = duckvep_project_unedited_view(&model->transcripts);
+	model->haplotype_sequences = model->sequences;
+	if (model->rna_offsets != NULL && model->rna_presence != NULL &&
+	    model->sequences.cds_length != NULL) {
+		for (t = 0; t < transcripts && !withheld; t++)
+			withheld = model->sequences.cds_length[t] != 0 &&
+			    duckvep_transcript_has_internal_rna_edit(model, t);
+	}
+	if (withheld) {
+		model->haplotype_cds_lengths = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, transcripts, sizeof(uint32_t));
+		model->haplotype_pre_cds_lengths = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, transcripts, sizeof(uint32_t));
+		model->haplotype_post_cds_lengths = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, transcripts, sizeof(uint32_t));
+		if (model->haplotype_cds_lengths == NULL || model->haplotype_pre_cds_lengths == NULL ||
+		    model->haplotype_post_cds_lengths == NULL) {
+			duckvep_sql_set_error(error, error_size, "out of memory building haplotype views");
+			return 0;
+		}
+		for (t = 0; t < transcripts; t++) {
+			int keep = !duckvep_transcript_has_internal_rna_edit(model, t);
+			model->haplotype_cds_lengths[t] = keep ? model->sequences.cds_length[t] : 0u;
+			model->haplotype_pre_cds_lengths[t] = keep && model->sequences.pre_cds_length != NULL
+			    ? model->sequences.pre_cds_length[t] : 0u;
+			model->haplotype_post_cds_lengths[t] = keep && model->sequences.post_cds_length != NULL
+			    ? model->sequences.post_cds_length[t] : 0u;
+		}
+		model->haplotype_sequences.cds_length = model->haplotype_cds_lengths;
+		model->haplotype_sequences.pre_cds_length = model->haplotype_pre_cds_lengths;
+		model->haplotype_sequences.post_cds_length = model->haplotype_post_cds_lengths;
+	}
+	if (model->cdna_edit_count != 0 && model->transcripts.cds_cdna_start1 != NULL &&
+	    model->transcripts.cds_cdna_end1 != NULL) {
+		model->haplotype_cds_cdna_starts = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, transcripts, sizeof(uint32_t));
+		model->haplotype_cds_cdna_ends = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, transcripts, sizeof(uint32_t));
+		if (model->haplotype_cds_cdna_starts == NULL || model->haplotype_cds_cdna_ends == NULL) {
+			duckvep_sql_set_error(error, error_size, "out of memory building haplotype views");
+			return 0;
+		}
+		for (t = 0; t < transcripts; t++) {
+			uint32_t start = model->transcripts.cds_cdna_start1[t];
+			uint32_t end = model->transcripts.cds_cdna_end1[t];
+			if (duckvep_transcript_has_cdna_edits(&model->transcripts, t) &&
+			    (!duckvep_project_edited_to_raw_cdna(&model->transcripts, t, start, &start) ||
+			     !duckvep_project_edited_to_raw_cdna(&model->transcripts, t, end, &end))) {
+				start = end = 0u;
+			}
+			model->haplotype_cds_cdna_starts[t] = start;
+			model->haplotype_cds_cdna_ends[t] = end;
+		}
+		model->haplotype_transcripts.cds_cdna_start1 = model->haplotype_cds_cdna_starts;
+		model->haplotype_transcripts.cds_cdna_end1 = model->haplotype_cds_cdna_ends;
+	}
+	return 1;
+}
 int
 duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t error_size)
 {
@@ -3388,6 +3507,7 @@ duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t erro
 		return 0;
 	}
 	duckvep_owned_model_publish(model);
+	duckvep_withhold_undeclared_rna_cds(model);
 	for (transcript = 0;
 	    transcript < model->transcripts.transcript_count; transcript++) {
 		size_t region;
@@ -3420,7 +3540,8 @@ duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t erro
 				return 0;
 			}
 		}
-		if (!duckvep_lifted_build(model, error, error_size)) {
+		if (!duckvep_lifted_build(model, error, error_size) ||
+		    !duckvep_haplotype_views_build(model, error, error_size)) {
 			duckvep_owned_model_destroy(model);
 			return 0;
 		}
@@ -3442,7 +3563,8 @@ duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t erro
 	model->transcripts = *duckvep_model_prepared_transcripts(model->kernel);
 	model->exons = *duckvep_model_prepared_exons(model->kernel);
 	model->sequences = *duckvep_model_prepared_sequences(model->kernel);
-	if (!duckvep_owned_model_index(model, error, error_size)) {
+	if (!duckvep_haplotype_views_build(model, error, error_size) ||
+	    !duckvep_owned_model_index(model, error, error_size)) {
 		duckvep_owned_model_destroy(model);
 		return 0;
 	}

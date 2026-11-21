@@ -295,14 +295,14 @@ FROM duckvep_prepared_transcripts ORDER BY transcript_index;
 ----
 0	22019	ATGAAAGGGTAA	0	CC	1	16	NULL	2
 1	8197	ATGCCCTAA	0	AGG	24	32	NULL	1
-2	131331	NULL	NULL	NULL	24	32	rna_edit	1
+2	131331	ATGACTAA	0	AGG	24	32	NULL	1
 
 query ITTII
 SELECT transcript_index, CAST(cdna_sequence AS VARCHAR), codon_table,
        cds_start, cds_end
 FROM duckvep_prepared_transcripts WHERE transcript_index = 2;
 ----
-2	ATGCCCTAAAGG	NULL	24	32
+2	ATGCCCTAAAGG	2	24	32
 
 # The declared source code and translation/exon geometry remain available
 # independently of the compatibility CDS and codon table.
@@ -314,7 +314,7 @@ FROM duckvep_prepared_transcripts WHERE transcript_index IN (0, 2)
 ORDER BY transcript_index;
 ----
 0	ATGAAAGGGTAACC	1	12	2	1	1	2
-2	ATGCCCTAAAGG	1	9	2	-1	24	NULL
+2	ATGCCCTAAAGG	1	9	2	-1	24	2
 
 statement ok
 CREATE VIEW duckvep_source_rna_rows AS
@@ -514,11 +514,11 @@ FROM duckvep_rna_producer_transcripts WHERE transcript_index = 3;
 ----
 1	9	2	ATGCCCTAAAGG
 
-query III
-SELECT cds_sequence IS NULL, codon_table IS NULL, transcript_flags & 131072 = 0
+query TII
+SELECT CAST(cds_sequence AS VARCHAR), codon_table, transcript_flags & 131072 = 0
 FROM duckvep_rna_producer_transcripts WHERE transcript_index = 3;
 ----
-1	1	1
+ATGTTCTAA	2	1
 
 query I
 SELECT transcript_flags & 131072 != 0
@@ -830,6 +830,7 @@ WHERE cds_sequence IS NOT NULL ORDER BY transcript_index;
 ----
 0	2
 1	2
+2	2
 
 # Official Ensembl dump staging may infer numeric-only attribute columns as
 # integers. The importer casts values at its boundary instead of requiring a
@@ -917,6 +918,7 @@ LATERAL unnest(peptide_edits) AS u(edit)
 ORDER BY transcript_index, edit.protein_position;
 ----
 0	U	amino_acid_sub
+2	M	initial_met
 
 statement ok
 UPDATE duckvep_core.translation_attrib
@@ -1014,7 +1016,7 @@ SELECT region_count, transcript_count, gene_count, coding_transcript_count,
        exon_membership_count
 FROM duckvep_prepared_receipt;
 ----
-1	3	2	3	2	1	4
+1	3	2	3	3	0	4
 
 query IIIIII
 SELECT length(model_sha256), cds_base_count, mature_mirna_transcript_count,
@@ -1022,7 +1024,7 @@ SELECT length(model_sha256), cds_base_count, mature_mirna_transcript_count,
        transcript_flank_base_count
 FROM duckvep_prepared_receipt;
 ----
-64	21	0	0	1	5
+64	29	0	0	2	8
 
 query III
 SELECT regulation_feature_count, regulatory_region_count, motif_feature_count

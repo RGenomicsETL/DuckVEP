@@ -31,6 +31,16 @@ typedef struct duckvep_owned_model {
 	duckvep_transcript_model_t transcripts;
 	duckvep_exon_model_t exons;
 	duckvep_sequence_pool_t sequences;
+	/* Haplotype replay views. Haplotype replay walks the unedited exons and
+	 * qualifies a transcript with RNA edits inside its exons through the RNA
+	 * programme, so these views drop the cDNA edit relation, keep the CDS
+	 * origin on the unedited axis, and withhold that transcript's
+	 * compatibility CDS. They alias the views above when no transcript
+	 * differs. */
+	duckvep_transcript_model_t haplotype_transcripts;
+	duckvep_sequence_pool_t haplotype_sequences;
+	uint32_t *haplotype_cds_cdna_starts, *haplotype_cds_cdna_ends;
+	uint32_t *haplotype_cds_lengths, *haplotype_pre_cds_lengths, *haplotype_post_cds_lengths;
 	duckvep_interval_feature_model_t interval_features;
 	duckvep_model_t *kernel;
 	uint16_t *known_seq_regions;
