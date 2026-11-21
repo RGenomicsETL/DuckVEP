@@ -92,6 +92,12 @@ typedef struct duckvep_hgvs_dna_fact {
     const uint8_t *alt;
     uint16_t ref_length;
     uint16_t alt_length;
+    /* Forward-strand alleles the notation spells when they differ from the
+     * placed edit; NULL spells `ref` and `alt` rotated by the shift. */
+    const uint8_t *spelled_ref;
+    const uint8_t *spelled_alt;
+    uint16_t spelled_ref_length;
+    uint16_t spelled_alt_length;
     int32_t shift_offset;
     int8_t transcript_strand;
     uint8_t numbering; /* duckvep_hgvs_numbering_t */

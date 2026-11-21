@@ -35,7 +35,11 @@ typedef enum duckvep_compat_flag {
      * shift_length` places on a reverse-strand transcript. A shift longer
      * than the insertion makes that count negative, so hgvs_protein replays
      * the inserted bases unrotated at the shifted position. */
-    DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED = UINT32_C(1) << 6
+    DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED = UINT32_C(1) << 6,
+    /* On a transcript with an _rna_edit attribute, hgvs_transcript places
+     * and classifies the clipped, shifted edit and then overwrites both
+     * notation alleles with the row's whole feature alleles. */
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES = UINT32_C(1) << 7
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -65,7 +69,8 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_HGVS_NEGATIVE_SUBSTR |
                        DUCKVEP_COMPAT_HGVS_XAA_AS_TER |
                        DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION |
-                       DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED);
+                       DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED |
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES);
     }
     return policy;
 }

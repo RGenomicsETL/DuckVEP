@@ -1695,13 +1695,20 @@ static duckvep_hgvs_status_t hgvs_writer_allele(
     const duckvep_hgvs_dna_fact_t *fact,
     int                             alternate) {
 
+    const uint8_t *spelled = alternate ? fact->spelled_alt : fact->spelled_ref;
     size_t length = alternate ? (size_t)fact->alt_length
                               : (size_t)fact->ref_length;
     size_t i;
+    if (spelled != NULL) {
+        length = alternate ? (size_t)fact->spelled_alt_length
+                           : (size_t)fact->spelled_ref_length;
+    }
     for (i = 0u; i < length; i++) {
         uint8_t base;
-        duckvep_hgvs_status_t status = duckvep_hgvs_dna_base(
-            fact, alternate, i, &base);
+        duckvep_hgvs_status_t status = spelled != NULL
+            ? hgvs_oriented_allele_base(spelled, length,
+                  fact->transcript_strand, 0u, i, &base)
+            : duckvep_hgvs_dna_base(fact, alternate, i, &base);
         if (status != DUCKVEP_HGVS_OK) return status;
         if (!hgvs_writer_char(writer, (char)base)) {
             return DUCKVEP_HGVS_OUT_OF_RANGE;
@@ -4133,8 +4140,23 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
         event->ref_diff_length != variants->ref_length[edit->variant_idx] ||
         event->kind == DUCKVEP_KIND_INS || event->kind == DUCKVEP_KIND_DEL ||
         edit->cds_status != DUCKVEP_CDS_EDIT_OK)) return DUCKVEP_HGVS_MISSING_REFERENCE;
-    return duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
-        transcripts, exons, shift, lookup, edit, dna);
+    duckvep_hgvs_status_t status =
+        duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
+            transcripts, exons, shift, lookup, edit, dna);
+    if (status == DUCKVEP_HGVS_OK && transcripts->flags &&
+        (transcripts->flags[edit->tx_idx] & DUCKVEP_TX_RNA_EDIT) &&
+        duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES)) {
+        if (edit->feature_ref_length) {
+            dna->spelled_ref = edit->feature_ref;
+            dna->spelled_ref_length = edit->feature_ref_length;
+        }
+        if (edit->feature_alt_length) {
+            dna->spelled_alt = edit->feature_alt;
+            dna->spelled_alt_length = edit->feature_alt_length;
+        }
+    }
+    return status;
 }
 
 duckvep_hgvs_status_t duckvep_hgvs_protein_pair_build(
