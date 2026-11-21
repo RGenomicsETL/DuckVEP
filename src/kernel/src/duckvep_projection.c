@@ -157,7 +157,7 @@ DUCKVEP_INTERNAL_API duckvep_status_t duckvep_model_validate_transcript_layout(
             uint64_t removed = delta < 0 ? (uint64_t)(-(int64_t)delta) : 0u;
 
             if (delta == 0 || start < next_free ||
-                start + removed - (removed != 0u) > raw_length ||
+                (delta < 0 && start + removed - 1u > raw_length) ||
                 (delta > 0 && start > raw_length + 1u)) {
                 return layout_fail(error, DUCKVEP_ERR_MODEL_INVALID,
                             DVW_MODEL_CDNA_LAYOUT,
