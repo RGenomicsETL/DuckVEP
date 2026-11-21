@@ -75,6 +75,25 @@ uint32_t duckvep_project_unedited_cdna_length(
 duckvep_transcript_model_t duckvep_project_unedited_view(
     const duckvep_transcript_model_t *transcripts);
 
+/* Ensembl within_cdna for one genomic base: it maps to cDNA at a position not
+ * beyond the unedited transcript length (VariationEffect::within_cdna compares
+ * the edited mapper's coordinate with Transcript::length). */
+int duckvep_project_genomic_within_cdna(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos);
+/* Mapper facts for the genomic span [start1, end1]: within_cdna as above for
+ * any base of the span, and within_cds when any CDS base maps to cDNA. */
+void duckvep_project_span_cdna_facts(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          start1,
+    uint32_t                          end1,
+    uint8_t                          *within_cdna_out,
+    uint8_t                          *within_cds_out);
+
 /* Map a genomic base to cDNA. Returns 1 if the position is exonic for tx_idx
  * and maps to cDNA, else 0. `exon_idx_out` is optional. */
 int duckvep_project_genomic_to_cdna(

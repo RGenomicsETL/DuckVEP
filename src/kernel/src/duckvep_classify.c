@@ -3,6 +3,7 @@
  * No DuckDB/htslib/Arrow; no allocation. Pure per-pair arithmetic.
  */
 #include "duckvep_classify.h"
+#include "duckvep_projection.h"
 
 #include <string.h>
 
@@ -467,6 +468,44 @@ static void region_add_vep_endpoint_utr(duckvep_region_state_t *st,
     }
 }
 
+
+/* On a transcript whose RNA edits change its length, exon overlap no longer
+ * implies a cDNA mapping: bases removed by an edit map to no cDNA, and the
+ * bases past the unedited length fail Ensembl's within_cdna bound. Replace the
+ * exon-derived mapper facts by the edited mapper's (within_cdna, within_cds);
+ * the UTR predicates additionally require within_cdna. */
+static void region_apply_cdna_edits(duckvep_region_state_t *st,
+                                    const duckvep_transcript_model_t *transcripts,
+                                    const duckvep_exon_model_t *exons,
+                                    size_t tx_idx,
+                                    uint32_t start1,
+                                    uint32_t end1) {
+    uint8_t within_cdna;
+    uint8_t within_cds;
+    uint32_t cds_s;
+    uint32_t cds_e;
+
+    if (st == NULL || !st->within_feature ||
+        !duckvep_transcript_has_cdna_edits(transcripts, tx_idx)) {
+        return;
+    }
+    cds_s = transcripts->cds_start1[tx_idx];
+    cds_e = transcripts->cds_end1[tx_idx];
+    duckvep_project_span_cdna_facts(transcripts, exons, tx_idx,
+                                    start1 <= end1 ? start1 : end1,
+                                    start1 <= end1 ? end1 : start1,
+                                    &within_cdna, &within_cds);
+    st->within_cdna = (uint8_t)(within_cdna || st->within_frameshift_intron);
+    if (cds_s != 0u) {
+        st->overlaps_cds = (uint8_t)(within_cds ||
+            (st->within_frameshift_intron &&
+             span_overlaps_u32(start1, end1, cds_s, cds_e)));
+    }
+    if (!st->within_cdna) {
+        st->overlaps_utr5 = 0u;
+        st->overlaps_utr3 = 0u;
+    }
+}
 static void region_finish_mask(duckvep_region_state_t *st,
                                uint32_t cds_s, int coarse_splice) {
     if (st == NULL) return;
@@ -572,6 +611,7 @@ duckvep_region_state_t duckvep_region_classify_span(
      * inverted interval. Preserve that observable state: a deletion crossing a
      * CDS endpoint may carry both coding_sequence_variant and a UTR term even
      * when the transcript has no UTR bases on that side. */
+    region_apply_cdna_edits(&st, transcripts, exons, tx_idx, start1, end1);
     region_add_vep_endpoint_utr(&st, start1, end1, ts, te,
                                 cds_s, cds_e, fwd);
     if (st.within_frameshift_intron && !st.overlaps_exon)
@@ -961,6 +1001,7 @@ duckvep_region_state_t duckvep_region_classify_span_sorted(
         st.overlaps_intron = 1u;
     }
 
+    region_apply_cdna_edits(&st, transcripts, exons, tx_idx, start1, end1);
     region_add_vep_endpoint_utr(&st, start1, end1, ts, te,
                                 cds_s, cds_e, fwd);
     region_finish_mask(&st, cds_s, 0);
@@ -1216,6 +1257,7 @@ void duckvep_classify_point_sorted(
         }
     }
 
+    region_apply_cdna_edits(&region, transcripts, exons, tx_idx, pos, pos);
     if (transcripts->cds_start1[tx_idx] == 0u && region.overlaps_exon)
         region.region_mask |= (uint32_t)DUCKVEP_REGION_EXON;
     if (region.overlaps_cds)

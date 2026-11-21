@@ -1201,3 +1201,83 @@ int duckvep_project_feature_to_cds(
         ? first.cds_pos : last.cds_pos;
     return *cds_start_out != 0u && *cds_end_out != 0u;
 }
+
+int duckvep_project_genomic_within_cdna(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos) {
+    uint32_t cdna = 0u;
+
+    if (!duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                                         genomic_pos, &cdna, NULL)) {
+        return 0;
+    }
+    return cdna <= duckvep_project_unedited_cdna_length(transcripts, exons, tx_idx);
+}
+
+void duckvep_project_span_cdna_facts(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          start1,
+    uint32_t                          end1,
+    uint8_t                          *within_cdna_out,
+    uint8_t                          *within_cds_out) {
+    size_t off;
+    size_t cnt;
+    size_t e;
+    uint32_t cds_s;
+    uint32_t cds_e;
+    int fwd;
+    uint8_t within_cdna = 0u;
+    uint8_t within_cds = 0u;
+
+    if (within_cdna_out != NULL) *within_cdna_out = 0u;
+    if (within_cds_out != NULL) *within_cds_out = 0u;
+    if (!valid_tx_exon_slice(transcripts, exons, tx_idx, &off, &cnt) ||
+        start1 > end1) {
+        return;
+    }
+    cds_s = transcripts->cds_start1[tx_idx];
+    cds_e = transcripts->cds_end1[tx_idx];
+    fwd = transcripts->strand[tx_idx] >= 0;
+    for (e = 0u; e < cnt && (!within_cdna || (cds_s != 0u && !within_cds)); e++) {
+        uint32_t es = exons->start1[off + e];
+        uint32_t ee = exons->end1[off + e];
+        uint32_t lo = start1 > es ? start1 : es;
+        uint32_t hi = end1 < ee ? end1 : ee;
+        uint64_t p;
+
+        if (lo > hi) continue;
+        /* The transcript-5' mapped base carries the smallest cDNA position of
+         * the overlap: one mapped base decides Ensembl's within_cdna. */
+        for (p = 0u; !within_cdna && p <= (uint64_t)(hi - lo); p++) {
+            uint32_t g = fwd ? lo + (uint32_t)p : hi - (uint32_t)p;
+            uint32_t cdna = 0u;
+
+            if (duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                                                g, &cdna, NULL)) {
+                within_cdna = (uint8_t)(cdna <= duckvep_project_unedited_cdna_length(
+                                                    transcripts, exons, tx_idx));
+                break;
+            }
+        }
+        if (cds_s != 0u && !within_cds) {
+            uint32_t clo = lo > cds_s ? lo : cds_s;
+            uint32_t chi = hi < cds_e ? hi : cds_e;
+
+            for (p = clo; clo <= chi && p <= (uint64_t)chi; p++) {
+                uint32_t cdna = 0u;
+
+                if (duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                                                    (uint32_t)p, &cdna, NULL)) {
+                    within_cds = 1u;
+                    break;
+                }
+            }
+        }
+    }
+    if (within_cdna_out != NULL) *within_cdna_out = within_cdna;
+    if (within_cds_out != NULL) *within_cds_out = within_cds;
+}

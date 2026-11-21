@@ -1485,14 +1485,9 @@ static void insertion_apply_region_boundaries(
      * within_cdna, even though its generic exon predicate still requires both
      * flanks to share an exon. This combination enables feature_elongation plus
      * non_coding_transcript_variant at an internal exon entrance. */
-    {
-        uint32_t cdna;
-        if (duckvep_project_genomic_to_cdna(
-                transcripts, exons, tx_idx, left1, &cdna, NULL) ||
-            duckvep_project_genomic_to_cdna(
-                transcripts, exons, tx_idx, right1, &cdna, NULL)) {
-            region->within_cdna = 1u;
-        }
+    if (duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, left1) ||
+        duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, right1)) {
+        region->within_cdna = 1u;
     }
 
     if (cds_start == 0u && region->overlaps_exon &&
