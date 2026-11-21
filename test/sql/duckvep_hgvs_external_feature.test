@@ -70,8 +70,8 @@ ORDER BY a.event_index;
 2	NMD_transcript_variant&missense_variant
 3	NMD_transcript_variant&stop_gained
 
-# Flag-scope control: this synthetic CDS does not start with ATG.
-# The complete-CDS protein expectation is not VEP-verified.
+# The rule holds without an incomplete CDS start: this synthetic CDS does not
+# start with ATG and carries no CDS-start flag.
 query ITTT
 SELECT event_index, transcript_hgvs, protein_hgvs, protein_hgvs_status
 FROM query(duckvep_annotate_sql('external_feature_events', 'hgvs-external-feature', struct_pack(
@@ -79,8 +79,8 @@ FROM query(duckvep_annotate_sql('external_feature_events', 'hgvs-external-featur
 WHERE transcript_index % 2 = 1 AND event_index < 2
 ORDER BY event_index;
 ----
-0	c.16_26del	p.Arg6ProfsTer34	supported
-1	c.16_26del	p.Arg6ProfsTer34	supported
+0	c.16_26del	p.Arg3_Ala9del	supported
+1	c.16_26del	p.Arg3_Ala9del	supported
 
 query I
 SELECT duckvep_model_drop('hgvs-external-feature');

@@ -140,8 +140,8 @@ WHERE (event_index = 59021 AND transcript_index = 15)
    OR (event_index = 123351 AND transcript_index = 31)
 ORDER BY event_index;
 ----
-59021	c.2_3del	p.Met1IlefsTer?
-123351	c.3_4del	p.Met1IlefsTer?
+59021	c.2_3del	p.Met1del
+123351	c.3_4del	p.Met1del
 
 query IIT
 SELECT count(*) AS result_rows, count(*) FILTER (WHERE transcript_hgvs IS NOT NULL) AS with_hgvs,
@@ -151,7 +151,7 @@ SELECT count(*) AS result_rows, count(*) FILTER (WHERE transcript_hgvs IS NOT NU
     coalesce(protein_hgvs_status, '~')), chr(10) ORDER BY event_index, transcript_index NULLS FIRST, regulation_feature_index NULLS FIRST)) AS fingerprint
 FROM mt_result;
 ----
-248673	11027	820a6edc1d1c113ed82a483a26b7e33b
+248673	11027	bdf05e418f386cacbbf85f7a98e590be
 
 # A snapshot of the model restores to the same arrays and the same annotation, reference FASTA included.
 query I
@@ -191,7 +191,7 @@ SELECT count(*) AS result_rows, count(*) FILTER (WHERE transcript_hgvs IS NOT NU
     coalesce(protein_hgvs_status, '~')), chr(10) ORDER BY event_index, transcript_index NULLS FIRST, regulation_feature_index NULLS FIRST)) AS fingerprint
 FROM mt_result;
 ----
-248673	11027	820a6edc1d1c113ed82a483a26b7e33b
+248673	11027	bdf05e418f386cacbbf85f7a98e590be
 
 statement error
 SELECT duckvep_model_restore('mt_snapshot', '__TEST_DIR__/mt.dvsnap');

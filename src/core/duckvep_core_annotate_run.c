@@ -1392,7 +1392,8 @@ static int
 duckvep_scalar_hgvs_rna_edits_displace(const duckvep_owned_model_t *model,
 	uint32_t tx_idx)
 {
-	if (!(model->transcript_flags[tx_idx] & DUCKVEP_TX_RNA_EDIT))
+	if (model->transcripts.flags == NULL ||
+	    !(model->transcripts.flags[tx_idx] & DUCKVEP_TX_RNA_EDIT))
 		return 0;
 	return model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u ||
 	    duckvep_core_model_rna_edits_unmapped(model, tx_idx);
