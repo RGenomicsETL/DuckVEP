@@ -453,6 +453,7 @@ duckvep_owned_model_destroy(duckvep_owned_model_t *model)
 	duckvep_model_array_free(model, model->cdna_edit_offsets);
 	duckvep_model_array_free(model, model->cdna_edit_starts);
 	duckvep_model_array_free(model, model->cdna_edit_deltas);
+	duckvep_model_array_free(model, model->cdna_edit_misalignments);
 	duckvep_model_array_free(model, model->cds_sequence_bytes);
 	duckvep_model_array_free(model, model->cdna_sequence_bytes);
 	duckvep_model_array_free(model, model->flank_sequence_bytes);
@@ -495,6 +496,7 @@ duckvep_owned_model_publish(duckvep_owned_model_t *model)
 	model->transcripts.cdna_edit_offset = model->cdna_edit_offsets;
 	model->transcripts.cdna_edit_start1 = model->cdna_edit_starts;
 	model->transcripts.cdna_edit_delta = model->cdna_edit_deltas;
+	model->transcripts.cdna_edit_misalignment = model->cdna_edit_misalignments;
 	model->transcripts.cdna_edit_count = model->cdna_edit_count;
 	model->exons.start1 = model->exon_starts;
 	model->exons.end1 = model->exon_ends;
@@ -3111,11 +3113,32 @@ duckvep_raw_exon_cdna_length(const duckvep_owned_model_t *model, size_t t)
 	return model->exon_cdna_ends[(size_t)model->exon_offsets[t] + model->exon_counts[t] - 1u];
 }
 
-/* Derive the kernel edit relation: the length-changing RNA edits that act
- * inside the exons, in ascending raw start. Bases appended after the last exon
- * base never enter the genome-to-cDNA map (Ensembl TranscriptMapper). A
- * length-changing edit whose substrate leaves its exon has no segment form in
- * that mapper and is rejected. */
+/* Length-changing RNA edits of transcript t that enter the kernel relation:
+ * every one when an edit acts inside the exons, none otherwise. Bases appended
+ * after the last exon base never enter the genome-to-cDNA map (Ensembl
+ * TranscriptMapper), but they still count in the HGVS misalignment offset. */
+static size_t
+duckvep_transcript_cdna_edit_rows(const duckvep_owned_model_t *model, size_t t)
+{
+	uint32_t raw_length = duckvep_raw_exon_cdna_length(model, t);
+	size_t k, rows = duckvep_rna_row_count(model, t), changing = 0, internal = 0;
+
+	for (k = 0; k < rows; k++) {
+		size_t row = duckvep_rna_row_ascending(model, t, k);
+		uint32_t ref_length = model->rna_ends[row] + 1u - model->rna_starts[row];
+
+		if (model->rna_alt_lengths[row] == ref_length)
+			continue;
+		changing++;
+		if (model->rna_starts[row] <= raw_length)
+			internal++;
+	}
+	return internal != 0 ? changing : 0;
+}
+
+/* Derive the kernel edit relation in ascending raw start. A length-changing
+ * edit whose substrate leaves its exon has no segment form in the mapper and
+ * is rejected. */
 static int
 duckvep_derive_cdna_edits(duckvep_owned_model_t *model, char *error, size_t error_size)
 {
@@ -3124,17 +3147,8 @@ duckvep_derive_cdna_edits(duckvep_owned_model_t *model, char *error, size_t erro
 
 	if (model->rna_offsets == NULL || model->rna_presence == NULL)
 		return 1;
-	for (t = 0; t < transcripts; t++) {
-		uint32_t raw_length = duckvep_raw_exon_cdna_length(model, t);
-		size_t k, rows = duckvep_rna_row_count(model, t);
-		for (k = 0; k < rows; k++) {
-			size_t row = duckvep_rna_row_ascending(model, t, k);
-			uint32_t ref_length = model->rna_ends[row] + 1u - model->rna_starts[row];
-			if (model->rna_starts[row] <= raw_length &&
-			    model->rna_alt_lengths[row] != ref_length)
-				n++;
-		}
-	}
+	for (t = 0; t < transcripts; t++)
+		n += duckvep_transcript_cdna_edit_rows(model, t);
 	if (n == 0)
 		return 1;
 	if (n > UINT32_MAX || transcripts >= SIZE_MAX / sizeof(uint32_t) - 1u) {
@@ -3144,14 +3158,16 @@ duckvep_derive_cdna_edits(duckvep_owned_model_t *model, char *error, size_t erro
 	model->cdna_edit_offsets = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, transcripts + 1u, sizeof(uint32_t));
 	model->cdna_edit_starts = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, n, sizeof(uint32_t));
 	model->cdna_edit_deltas = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, n, sizeof(int32_t));
+	model->cdna_edit_misalignments = duckvep_budget_calloc(DUCKVEP_OWNER_MODEL, n, sizeof(int32_t));
 	if (model->cdna_edit_offsets == NULL || model->cdna_edit_starts == NULL ||
-	    model->cdna_edit_deltas == NULL) {
+	    model->cdna_edit_deltas == NULL || model->cdna_edit_misalignments == NULL) {
 		duckvep_sql_set_error(error, error_size, "out of memory deriving RNA edit relation");
 		return 0;
 	}
 	for (t = 0; t < transcripts; t++) {
 		uint32_t raw_length = duckvep_raw_exon_cdna_length(model, t);
-		size_t k, rows = duckvep_rna_row_count(model, t);
+		size_t k, rows = duckvep_transcript_cdna_edit_rows(model, t) != 0
+		    ? duckvep_rna_row_count(model, t) : 0;
 
 		model->cdna_edit_offsets[t] = (uint32_t)cursor;
 		for (k = 0; k < rows; k++) {
@@ -3162,22 +3178,27 @@ duckvep_derive_cdna_edits(duckvep_owned_model_t *model, char *error, size_t erro
 			uint32_t alt_length = model->rna_alt_lengths[row];
 			int64_t delta = (int64_t)alt_length - (int64_t)ref_length;
 			size_t exon;
-			int contained = ref_length == 0u;
+			int contained = ref_length == 0u || start > raw_length;
 
-			if (start > raw_length || delta == 0)
+			if (delta == 0)
 				continue;
 			for (exon = model->exon_offsets[t]; !contained &&
 			    exon < (size_t)model->exon_offsets[t] + model->exon_counts[t]; exon++) {
 				contained = model->exon_cdna_starts[exon] <= start &&
 				    end <= model->exon_cdna_ends[exon];
 			}
-			if (!contained || delta < INT32_MIN || delta > INT32_MAX) {
+			if (!contained || delta < INT32_MIN || delta > INT32_MAX ||
+			    (start > raw_length && (start != raw_length + 1u || ref_length != 0u))) {
 				duckvep_sql_set_error(error, error_size,
 				    "RNA edit changes the cDNA length across an exon boundary");
 				return 0;
 			}
 			model->cdna_edit_starts[cursor] = start;
 			model->cdna_edit_deltas[cursor] = (int32_t)delta;
+			/* get_misalignment_offset: an attribute without replacement
+			 * bases counts its removed length, any other its new length. */
+			model->cdna_edit_misalignments[cursor] = alt_length == 0u
+			    ? -(int32_t)ref_length : (int32_t)alt_length;
 			cursor++;
 		}
 	}
@@ -3186,6 +3207,7 @@ duckvep_derive_cdna_edits(duckvep_owned_model_t *model, char *error, size_t erro
 	model->transcripts.cdna_edit_offset = model->cdna_edit_offsets;
 	model->transcripts.cdna_edit_start1 = model->cdna_edit_starts;
 	model->transcripts.cdna_edit_delta = model->cdna_edit_deltas;
+	model->transcripts.cdna_edit_misalignment = model->cdna_edit_misalignments;
 	model->transcripts.cdna_edit_count = model->cdna_edit_count;
 	return 1;
 }

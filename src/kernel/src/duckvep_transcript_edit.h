@@ -198,6 +198,21 @@ duckvep_project_transcript_coordinate(
     uint32_t                          genomic_pos1,
     duckvep_transcript_coordinate_t  *out);
 
+/* Transcript coordinate printed by TranscriptVariationAllele::hgvs_transcript
+ * through _get_cDNA_position. On a transcript with length-changing RNA edits
+ * Ensembl walks the unedited exons (Exon::cdna_start ignores edits) from the
+ * genomic base moved `misalignment` bases downstream in transcript direction
+ * (duckvep_project_hgvs_misalignment); the result is on the raw exon axis.
+ * Any other transcript returns duckvep_project_transcript_coordinate(). */
+DUCKVEP_INTERNAL_API duckvep_transcript_edit_status_t
+duckvep_project_hgvs_transcript_coordinate(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos1,
+    int32_t                           misalignment,
+    duckvep_transcript_coordinate_t  *out);
+
 /* Build the shared transcript edit for one small allele.  `cds_scratch` is
  * caller-owned and is borrowed through out->cds_edits until reused.  Passing a
  * zero-capacity scratch is valid: transcript coordinates are still returned

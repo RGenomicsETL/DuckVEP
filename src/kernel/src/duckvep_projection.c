@@ -330,6 +330,7 @@ duckvep_transcript_model_t duckvep_project_unedited_view(
     view.cdna_edit_offset = NULL;
     view.cdna_edit_start1 = NULL;
     view.cdna_edit_delta = NULL;
+    view.cdna_edit_misalignment = NULL;
     view.cdna_edit_count = 0u;
     return view;
 }
@@ -1305,4 +1306,44 @@ int duckvep_project_genomic_in_cdna_gap(
         }
     }
     return 0;
+}
+
+int32_t duckvep_project_hgvs_misalignment(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    const duckvep_event_t            *event) {
+    size_t first;
+    size_t last;
+    size_t i;
+    uint32_t cdna_start = 0u;
+    uint32_t cdna_end = 0u;
+    int64_t offset = 0;
+
+    if (event == NULL || transcripts->flags == NULL ||
+        transcripts->cdna_edit_misalignment == NULL ||
+        (transcripts->flags[tx_idx] & DUCKVEP_TX_HGVS_RNA_MISALIGNMENT) == 0u ||
+        !tx_cdna_edit_slice(transcripts, tx_idx, &first, &last)) {
+        return 0;
+    }
+    /* TranscriptVariation::cdna_start: the first mapper item of the unshifted
+     * feature, undefined (0) when it is a Gap. */
+    if (event->feature_end1 != UINT32_MAX &&
+        event->feature_start1 == event->feature_end1 + 1u) {
+        if (!project_mapper_insert_cdna_bounds(transcripts, exons, tx_idx,
+                                               event, &cdna_start, &cdna_end)) {
+            cdna_start = 0u;
+        }
+    } else if (!duckvep_project_genomic_to_cdna(
+                   transcripts, exons, tx_idx,
+                   transcripts->strand[tx_idx] > 0 ? event->feature_start1
+                                                   : event->feature_end1,
+                   &cdna_start, NULL)) {
+        cdna_start = 0u;
+    }
+    for (i = first; i < last; i++) {
+        if (cdna_start >= transcripts->cdna_edit_start1[i])
+            offset += transcripts->cdna_edit_misalignment[i];
+    }
+    return offset >= INT32_MIN && offset <= INT32_MAX ? (int32_t)offset : 0;
 }

@@ -213,14 +213,37 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_fact_build(
              &coding_end_cdna, NULL, &phase_offset))) {
         return DUCKVEP_HGVS_INVALID_PROJECTION;
     }
-    status = hgvs_coordinate_from_cdna_bounds(
-        &edit->first, coding, coding_start_cdna, coding_end_cdna,
-        &result.first);
-    if (status != DUCKVEP_HGVS_OK) return status;
-    status = hgvs_coordinate_from_cdna_bounds(
-        &edit->last, coding, coding_start_cdna, coding_end_cdna,
-        &result.last);
-    if (status != DUCKVEP_HGVS_OK) return status;
+    if (duckvep_transcript_has_cdna_edits(transcripts, edit->tx_idx)) {
+        duckvep_transcript_coordinate_t first;
+        duckvep_transcript_coordinate_t last;
+        int32_t misalignment = duckvep_project_hgvs_misalignment(
+            transcripts, exons, edit->tx_idx, &edit->event);
+
+        if (edit->first.genomic_pos1 == 0u || edit->last.genomic_pos1 == 0u ||
+            duckvep_project_hgvs_transcript_coordinate(
+                transcripts, exons, edit->tx_idx, edit->first.genomic_pos1,
+                misalignment, &first) != DUCKVEP_TRANSCRIPT_EDIT_OK ||
+            duckvep_project_hgvs_transcript_coordinate(
+                transcripts, exons, edit->tx_idx, edit->last.genomic_pos1,
+                misalignment, &last) != DUCKVEP_TRANSCRIPT_EDIT_OK) {
+            return DUCKVEP_HGVS_NOT_APPLICABLE;
+        }
+        status = hgvs_coordinate_from_cdna_bounds(
+            &first, coding, coding_start_cdna, coding_end_cdna, &result.first);
+        if (status != DUCKVEP_HGVS_OK) return status;
+        status = hgvs_coordinate_from_cdna_bounds(
+            &last, coding, coding_start_cdna, coding_end_cdna, &result.last);
+        if (status != DUCKVEP_HGVS_OK) return status;
+    } else {
+        status = hgvs_coordinate_from_cdna_bounds(
+            &edit->first, coding, coding_start_cdna, coding_end_cdna,
+            &result.first);
+        if (status != DUCKVEP_HGVS_OK) return status;
+        status = hgvs_coordinate_from_cdna_bounds(
+            &edit->last, coding, coding_start_cdna, coding_end_cdna,
+            &result.last);
+        if (status != DUCKVEP_HGVS_OK) return status;
+    }
 
     /* TranscriptVariationAllele::hgvs_transcript bypasses
      * _get_cDNA_position only for a literal exonic VariationFeature SNP. Its
@@ -515,6 +538,7 @@ static duckvep_hgvs_status_t hgvs_project_genomic_pair(
     uint32_t                           genomic_low1,
     uint32_t                           genomic_high1,
     int8_t                             strand,
+    int32_t                            misalignment,
     duckvep_hgvs_coordinate_t        *first_out,
     duckvep_hgvs_coordinate_t        *last_out) {
 
@@ -526,11 +550,11 @@ static duckvep_hgvs_status_t hgvs_project_genomic_pair(
         genomic_high1 < genomic_low1) {
         return DUCKVEP_HGVS_INVALID_ARG;
     }
-    if (duckvep_project_transcript_coordinate(
-            transcripts, exons, tx_idx, genomic_low1, &low) !=
+    if (duckvep_project_hgvs_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_low1, misalignment, &low) !=
             DUCKVEP_TRANSCRIPT_EDIT_OK ||
-        duckvep_project_transcript_coordinate(
-            transcripts, exons, tx_idx, genomic_high1, &high) !=
+        duckvep_project_hgvs_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_high1, misalignment, &high) !=
             DUCKVEP_TRANSCRIPT_EDIT_OK) {
         return DUCKVEP_HGVS_OUT_OF_RANGE;
     }
@@ -552,6 +576,7 @@ static duckvep_hgvs_status_t hgvs_project_shifted_insertion_pair(
     uint32_t                           genomic_low1,
     uint32_t                           genomic_high1,
     int8_t                             strand,
+    int32_t                            misalignment,
     duckvep_hgvs_coordinate_t        *first_out,
     duckvep_hgvs_coordinate_t        *last_out) {
 
@@ -561,14 +586,14 @@ static duckvep_hgvs_status_t hgvs_project_shifted_insertion_pair(
 
     status = hgvs_project_genomic_pair(
         transcripts, exons, tx_idx, genomic_low1, genomic_high1, strand,
-        first_out, last_out);
+        misalignment, first_out, last_out);
     if (status != DUCKVEP_HGVS_OUT_OF_RANGE) return status;
     if (transcripts == NULL || transcripts->start1 == NULL ||
         tx_idx >= transcripts->transcript_count || strand != (int8_t)-1 ||
         genomic_low1 == UINT32_MAX || genomic_low1 + 1u != genomic_high1 ||
         genomic_high1 != transcripts->start1[tx_idx] ||
-        duckvep_project_transcript_coordinate(
-            transcripts, exons, tx_idx, genomic_high1, &terminal) !=
+        duckvep_project_hgvs_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_high1, misalignment, &terminal) !=
             DUCKVEP_TRANSCRIPT_EDIT_OK || terminal.exonic == 0u) {
         return DUCKVEP_HGVS_OUT_OF_RANGE;
     }
@@ -709,7 +734,9 @@ static duckvep_hgvs_status_t hgvs_dna_fact_build_clamped_feature(
     if (duplication) {
         status = hgvs_project_genomic_pair(
             transcripts, exons, edit->tx_idx, genomic_low1, genomic_high1,
-            strand, &result.first, &result.last);
+            strand,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
+            &result.first, &result.last);
         if (status != DUCKVEP_HGVS_OK) return status;
         hgvs_order_transcript_pair(&result.first, &result.last);
         result.numbering = result.first.kind ==
@@ -805,11 +832,13 @@ static duckvep_hgvs_status_t hgvs_dna_fact_build_clamped_feature(
         reference_offset = suffix;
         alternate_offset = suffix;
     }
-    if (duckvep_project_transcript_coordinate(
+    if (duckvep_project_hgvs_transcript_coordinate(
             transcripts, exons, edit->tx_idx, genomic_first1,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
             &first_transcript) != DUCKVEP_TRANSCRIPT_EDIT_OK ||
-        duckvep_project_transcript_coordinate(
+        duckvep_project_hgvs_transcript_coordinate(
             transcripts, exons, edit->tx_idx, genomic_last1,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
             &last_transcript) != DUCKVEP_TRANSCRIPT_EDIT_OK) {
         /* look_for_slice_start clamps a partially overlapping feature, but
          * hgvs_transcript still returns undef when clipping or the added
@@ -1139,6 +1168,7 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
                 status = hgvs_project_genomic_pair(
                     transcripts, exons, edit->tx_idx, source_low1,
                     source_high1, edit->transcript_strand,
+                    duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
                     &result.first, &result.last);
                 if (status == DUCKVEP_HGVS_OUT_OF_RANGE) continue;
                 if (status != DUCKVEP_HGVS_OK) return status;
@@ -1154,6 +1184,7 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
             status = hgvs_project_shifted_insertion_pair(
                 transcripts, exons, edit->tx_idx, shifted_low1,
                 shifted_high1, edit->transcript_strand,
+                duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
                 &result.first, &result.last);
             if (status != DUCKVEP_HGVS_OK) {
                 /* hgvs_transcript returns undef when its shift offset carries
@@ -1171,7 +1202,9 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
          * edit. Only moved deletion endpoints need another exon lookup. */
         status = hgvs_project_genomic_pair(
             transcripts, exons, edit->tx_idx, shifted_low1, shifted_high1,
-            edit->transcript_strand, &result.first, &result.last);
+            edit->transcript_strand,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
+            &result.first, &result.last);
         if (status != DUCKVEP_HGVS_OK) {
             /* hgvs_transcript returns undef when its shift offset carries
              * either deletion endpoint beyond the transcript slice. */

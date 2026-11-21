@@ -102,6 +102,18 @@ int duckvep_project_genomic_in_cdna_gap(
     size_t                            tx_idx,
     uint32_t                          genomic_pos);
 
+/* TranscriptVariationAllele::get_misalignment_offset for one unshifted
+ * feature: the summed misalignment terms of the transcript's length-changing
+ * RNA edits whose raw start is not after the feature's edited
+ * TranscriptVariation::cdna_start (0 when its first mapper item is a Gap).
+ * Ensembl adds it only to NM_/XM_ transcripts (DUCKVEP_TX_HGVS_RNA_MISALIGNMENT);
+ * every other transcript returns 0. */
+int32_t duckvep_project_hgvs_misalignment(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    const duckvep_event_t            *event);
+
 /* Map a genomic base to cDNA. Returns 1 if the position is exonic for tx_idx
  * and maps to cDNA, else 0. `exon_idx_out` is optional. */
 int duckvep_project_genomic_to_cdna(

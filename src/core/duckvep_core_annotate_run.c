@@ -1383,28 +1383,17 @@ duckvep_scalar_hgvs_store_protein(duckvep_scalar_state_t *state,
 
 /* Build and render one transcript row while the consequence-pass facts still
  * borrow the worker scratch. */
-/* HGVS numbering follows the edited transcript. Only edits that append bases
- * after the last exon base leave the genomic numbering valid, so every other
- * declared or undeclared programme has no coordinate authority here. */
+/* HGVS numbering follows Ensembl's transcript mapper. A declared RNA programme
+ * is mapped through the kernel edit relation (substitutions keep every
+ * coordinate; length changes enter cdna_edit_*), so only an edited transcript
+ * without a declared programme has no coordinate authority here. */
 static int
 duckvep_scalar_hgvs_rna_edits_displace(const duckvep_owned_model_t *model,
 	uint32_t tx_idx)
 {
-	uint32_t cdna_length, edit;
-
 	if (!(model->transcript_flags[tx_idx] & DUCKVEP_TX_RNA_EDIT))
 		return 0;
-	if (model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u ||
-	    model->exon_counts[tx_idx] == 0)
-		return 1;
-	cdna_length = model->exon_cdna_ends[model->exon_offsets[tx_idx] +
-	    model->exon_counts[tx_idx] - 1u];
-	for (edit = model->rna_offsets[tx_idx];
-	    edit < model->rna_offsets[tx_idx + 1u]; edit++) {
-		if (model->rna_starts[edit] <= cdna_length)
-			return 1;
-	}
-	return 0;
+	return model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u;
 }
 
 static int

@@ -110,6 +110,9 @@ static duckvep_transcript_edit_status_t transcript_edit_project_pair(
         genomic_last1 == 0u) {
         return DUCKVEP_TRANSCRIPT_EDIT_OUTSIDE_TRANSCRIPT;
     }
+    /* The exon hint walks the raw exon axis; edited transcripts project
+     * through the edit-aware authority. */
+    if (duckvep_transcript_has_cdna_edits(transcripts, tx_idx)) exon_hint = UINT32_MAX;
     if (exon_hint != UINT32_MAX &&
         transcript_edit_project_exon_coordinate(
             exons, exon_hint, genomic_first1, strand, &genomic_first)) {
@@ -182,6 +185,9 @@ duckvep_transcript_edit_status_t duckvep_project_transcript_coordinate(
         *out = result;
         return DUCKVEP_TRANSCRIPT_EDIT_OK;
     }
+    /* An exonic base removed by an RNA edit has no transcript coordinate. */
+    if (duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx, genomic_pos1))
+        return DUCKVEP_TRANSCRIPT_EDIT_INVALID_PROJECTION;
 
     for (i = offset; i < offset + count; i++) {
         if (exons->end1[i] < genomic_pos1 &&
@@ -225,11 +231,42 @@ duckvep_transcript_edit_status_t duckvep_project_transcript_coordinate(
             result.intron_offset = (int32_t)upper_distance;
         }
     }
-    if (result.cdna_anchor1 == 0u) {
+    if (result.cdna_anchor1 == 0u ||
+        !duckvep_project_raw_to_edited_cdna(transcripts, tx_idx,
+                                            result.cdna_anchor1,
+                                            &result.cdna_anchor1)) {
         return DUCKVEP_TRANSCRIPT_EDIT_INVALID_PROJECTION;
     }
     *out = result;
     return DUCKVEP_TRANSCRIPT_EDIT_OK;
+}
+
+duckvep_transcript_edit_status_t duckvep_project_hgvs_transcript_coordinate(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos1,
+    int32_t                           misalignment,
+    duckvep_transcript_coordinate_t  *out) {
+
+    duckvep_transcript_model_t raw;
+    int64_t shifted;
+
+    if (!duckvep_transcript_has_cdna_edits(transcripts, tx_idx)) {
+        return duckvep_project_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_pos1, out);
+    }
+    if (out != NULL) memset(out, 0, sizeof *out);
+    if (transcripts->strand == NULL || genomic_pos1 == 0u)
+        return DUCKVEP_TRANSCRIPT_EDIT_INVALID_ARG;
+    shifted = transcripts->strand[tx_idx] > 0
+        ? (int64_t)genomic_pos1 + misalignment
+        : (int64_t)genomic_pos1 - misalignment;
+    if (shifted <= 0 || shifted > (int64_t)UINT32_MAX)
+        return DUCKVEP_TRANSCRIPT_EDIT_OUTSIDE_TRANSCRIPT;
+    raw = duckvep_project_unedited_view(transcripts);
+    return duckvep_project_transcript_coordinate(
+        &raw, exons, tx_idx, (uint32_t)shifted, out);
 }
 
 int duckvep_transcript_projection_facts_fill(

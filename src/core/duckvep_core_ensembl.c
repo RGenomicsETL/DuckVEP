@@ -223,7 +223,9 @@ static const char *const transcripts_sql[] = {
 		"(CASE WHEN coalesce(ta.ccds, false) THEN 16384 ELSE 0 END) + ",
 		"(CASE WHEN coalesce(ta.readthrough_transcript, false) THEN 32768 ELSE 0 END) + ",
 		"(CASE WHEN coalesce(ta.upstream_atg, false) THEN 65536 ELSE 0 END) + ",
-		"(CASE WHEN coalesce(tla.initial_methionine, false) THEN 131072 ELSE 0 END) AS UBIGINT) AS transcript_flags, "
+		"(CASE WHEN coalesce(tla.initial_methionine, false) THEN 131072 ELSE 0 END) + ",
+		"(CASE WHEN coalesce(ta.rna_edit, false) AND left(t.transcript_stable_id, 3) IN ('NM_', 'XM_') ",
+		"THEN 262144 ELSE 0 END) AS UBIGINT) AS transcript_flags, "
 		"CASE WHEN coalesce(tla.invalid_peptide_edit, false) ",
 		"THEN 'unsupported_translation_edit' END AS attribute_withheld_reason ",
 		"FROM transcripts t LEFT JOIN translations tl USING (source_transcript_id) ",
