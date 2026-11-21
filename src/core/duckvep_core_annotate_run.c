@@ -1383,6 +1383,30 @@ duckvep_scalar_hgvs_store_protein(duckvep_scalar_state_t *state,
 
 /* Build and render one transcript row while the consequence-pass facts still
  * borrow the worker scratch. */
+/* HGVS numbering follows the edited transcript. Only edits that append bases
+ * after the last exon base leave the genomic numbering valid, so every other
+ * declared or undeclared programme has no coordinate authority here. */
+static int
+duckvep_scalar_hgvs_rna_edits_displace(const duckvep_owned_model_t *model,
+	uint32_t tx_idx)
+{
+	uint32_t cdna_length, edit;
+
+	if (!(model->transcript_flags[tx_idx] & DUCKVEP_TX_RNA_EDIT))
+		return 0;
+	if (model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u ||
+	    model->exon_counts[tx_idx] == 0)
+		return 1;
+	cdna_length = model->exon_cdna_ends[model->exon_offsets[tx_idx] +
+	    model->exon_counts[tx_idx] - 1u];
+	for (edit = model->rna_offsets[tx_idx];
+	    edit < model->rna_offsets[tx_idx + 1u]; edit++) {
+		if (model->rna_starts[edit] <= cdna_length)
+			return 1;
+	}
+	return 0;
+}
+
 static int
 duckvep_scalar_build_hgvs_pair(duckvep_scalar_state_t *state,
 	const duckvep_variant_batch_t *batch, size_t variant,
@@ -1446,6 +1470,11 @@ duckvep_scalar_build_hgvs_pair(duckvep_scalar_state_t *state,
 		duckvep_sql_set_error(error, error_size,
 		    "duckvep_annotate: successful pair facts omit transcript edit");
 		return 0;
+	}
+	if (duckvep_scalar_hgvs_rna_edits_displace(model, tx_idx)) {
+		duckvep_scalar_hgvs_set_transcript_failure(model, event, tx_idx,
+		    DUCKVEP_HGVS_ADAPTER_MISSING_SEQUENCE, hgvs_result);
+		return 1;
 	}
 	hgvs_status = duckvep_hgvs_dna_pair_build(&model->transcripts, &model->exons,
 	    &model->sequences, batch, facts, shift_reference, lookup_reference,
