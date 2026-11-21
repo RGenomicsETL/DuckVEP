@@ -30,7 +30,12 @@ typedef enum duckvep_compat_flag {
     /* The delins/ins formatter tests reference /X$/ after three-letter
      * conversion and Xaa->Ter. No converted residue satisfies that guard,
      * so this path cannot append extTer; del/> stop loss is separate. */
-    DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION = UINT32_C(1) << 5
+    DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION = UINT32_C(1) << 5,
+    /* shift_feature_seqs rotates a shifted insertion `seq_length -
+     * shift_length` places on a reverse-strand transcript. A shift longer
+     * than the insertion makes that count negative, so hgvs_protein replays
+     * the inserted bases unrotated at the shifted position. */
+    DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED = UINT32_C(1) << 6
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -59,7 +64,8 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_HGVS_CDS_STANDARD_TABLE |
                        DUCKVEP_COMPAT_HGVS_NEGATIVE_SUBSTR |
                        DUCKVEP_COMPAT_HGVS_XAA_AS_TER |
-                       DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION);
+                       DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION |
+                       DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED);
     }
     return policy;
 }

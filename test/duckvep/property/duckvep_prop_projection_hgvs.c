@@ -2021,6 +2021,7 @@ static uint64_t kprop_hgvs_shift_composed_count;
 static uint64_t kprop_hgvs_shift_protein_count;
 static uint64_t kprop_hgvs_shift_nonlocal_ref_replay_count;
 static uint64_t kprop_hgvs_shift_terminal_duplication_count;
+static uint64_t kprop_hgvs_shift_vep_unrotated_count;
 
 static enum theft_trial_res prop_hgvs_shift_matches_genomic_oracle(
     struct theft *t, void *arg1) {
@@ -2231,7 +2232,7 @@ static enum theft_trial_res prop_hgvs_shift_matches_genomic_oracle(
     memset(&shifted_edit, 0xA5, sizeof shifted_edit);
     if (duckvep_hgvs_shifted_cds_edit_build(
             &s->tx, &s->ex, &s->seq, &s->reference, &s->edit, &fact,
-            allele_scratch, (size_t)s->allele_length -
+            DUCKVEP_COMPAT_STRICT, allele_scratch, (size_t)s->allele_length -
                 (s->insertion == 0u ? 1u : 0u),
             &required, &shifted_event, &shifted_edit) !=
             DUCKVEP_HGVS_BUFFER_TOO_SMALL ||
@@ -2279,8 +2280,8 @@ static enum theft_trial_res prop_hgvs_shift_matches_genomic_oracle(
         duckvep_hgvs_status_t shifted_status =
             duckvep_hgvs_shifted_cds_edit_build(
                 &s->tx, &s->ex, &s->seq, &s->reference, &s->edit, &fact,
-                allele_scratch, sizeof allele_scratch, &required,
-                &shifted_event, &shifted_edit);
+                DUCKVEP_COMPAT_STRICT, allele_scratch, sizeof allele_scratch,
+                &required, &shifted_event, &shifted_edit);
         if (shifted_status != DUCKVEP_HGVS_OK) {
             KPROP_HGVS_SHIFT_FAIL();
         }
@@ -2332,6 +2333,50 @@ static enum theft_trial_res prop_hgvs_shift_matches_genomic_oracle(
         applied_length != expected_length ||
         memcmp(applied_cds, expected_cds, expected_length) != 0) {
         KPROP_HGVS_SHIFT_FAIL();
+    }
+
+    /* The VEP 116 profile places the edit where the strict profile does. It
+     * replays the inserted bases unrotated only for a reverse-strand
+     * insertion shifted further than its own length. */
+    {
+        uint8_t vep_scratch[KPROP_HGVS_SHIFT_MAX_PATTERN + 1u];
+        uint8_t vep_cds[KPROP_HGVS_SHIFT_MAX_TRANSCRIPT +
+                        KPROP_HGVS_SHIFT_MAX_PATTERN];
+        duckvep_event_t vep_event;
+        duckvep_haplotype_edit_t vep_edit;
+        size_t vep_length = 0u;
+        int unrotated = s->insertion != 0u && s->strand < 0 &&
+            shift > (uint32_t)s->allele_length;
+
+        if (duckvep_hgvs_shifted_cds_edit_build(
+                &s->tx, &s->ex, &s->seq, &s->reference, &s->edit, &fact,
+                DUCKVEP_COMPAT_VEP_116, vep_scratch, sizeof vep_scratch,
+                &required, &vep_event, &vep_edit) != DUCKVEP_HGVS_OK ||
+            vep_edit.cds_start != shifted_edit.cds_start ||
+            vep_edit.ref_len != shifted_edit.ref_len ||
+            vep_edit.alt_len != shifted_edit.alt_len ||
+            duckvep_haplotype_apply_cds_edits(
+                s->transcript, s->transcript_length, &vep_edit, 1u,
+                s->strand, vep_cds, sizeof vep_cds, &vep_length,
+                &apply_result) != DUCKVEP_HAPLOTYPE_OK ||
+            vep_length != expected_length) {
+            KPROP_HGVS_SHIFT_FAIL();
+        }
+        if (unrotated) {
+            if (memcmp(vep_cds, expected_cds, prefix_length) != 0 ||
+                memcmp(vep_cds + prefix_length, s->oriented_allele,
+                       (size_t)s->allele_length) != 0 ||
+                memcmp(vep_cds + prefix_length + (size_t)s->allele_length,
+                       expected_cds + prefix_length +
+                           (size_t)s->allele_length,
+                       expected_length - prefix_length -
+                           (size_t)s->allele_length) != 0) {
+                KPROP_HGVS_SHIFT_FAIL();
+            }
+            kprop_hgvs_shift_vep_unrotated_count++;
+        } else if (memcmp(vep_cds, expected_cds, expected_length) != 0) {
+            KPROP_HGVS_SHIFT_FAIL();
+        }
     }
 
     edit_set.edits = &shifted_edit;
@@ -2398,6 +2443,7 @@ TEST hgvs_genomic_shift_matches_reference_oracle_for_any_indel(void) {
     kprop_hgvs_shift_protein_count = 0u;
     kprop_hgvs_shift_nonlocal_ref_replay_count = 0u;
     kprop_hgvs_shift_terminal_duplication_count = 0u;
+    kprop_hgvs_shift_vep_unrotated_count = 0u;
     cfg.name = "HGVS genomic 3-prime shift == independent reference byte-walk";
     cfg.prop1 = prop_hgvs_shift_matches_genomic_oracle;
     cfg.type_info[0] = &kprop_hgvs_shift_info;
@@ -2411,7 +2457,8 @@ TEST hgvs_genomic_shift_matches_reference_oracle_for_any_indel(void) {
         " at_vep_limit=%" PRIu64 " rotated=%" PRIu64
         " composed=%" PRIu64 " protein=%" PRIu64
         " nonlocal_ref_replay=%" PRIu64
-        " terminal_duplication=%" PRIu64 "\n",
+        " terminal_duplication=%" PRIu64
+        " vep_unrotated=%" PRIu64 "\n",
         kprop_hgvs_shift_forward_count, kprop_hgvs_shift_reverse_count,
         kprop_hgvs_shift_insertion_count, kprop_hgvs_shift_deletion_count,
         kprop_hgvs_shift_duplication_count,
@@ -2420,7 +2467,9 @@ TEST hgvs_genomic_shift_matches_reference_oracle_for_any_indel(void) {
         kprop_hgvs_shift_composed_count,
         kprop_hgvs_shift_protein_count,
         kprop_hgvs_shift_nonlocal_ref_replay_count,
-        kprop_hgvs_shift_terminal_duplication_count);
+        kprop_hgvs_shift_terminal_duplication_count,
+        kprop_hgvs_shift_vep_unrotated_count);
+    ASSERT(kprop_hgvs_shift_vep_unrotated_count > 0u);
     ASSERT(kprop_hgvs_shift_nonlocal_ref_replay_count > 0u);
     ASSERT(kprop_hgvs_shift_terminal_duplication_count > 0u);
     PASS();
@@ -2971,7 +3020,8 @@ TEST compatibility_policy_inventory_is_versioned(void) {
                    DUCKVEP_COMPAT_HGVS_CDS_STANDARD_TABLE |
                    DUCKVEP_COMPAT_HGVS_NEGATIVE_SUBSTR |
                    DUCKVEP_COMPAT_HGVS_XAA_AS_TER |
-                   DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION);
+                   DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION |
+                   DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED);
     duckvep_compat_policy_t vep116 =
         duckvep_compat_policy(DUCKVEP_COMPAT_VEP_116);
     duckvep_compat_policy_t strict =
