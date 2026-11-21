@@ -364,6 +364,33 @@ shift places it wholly inside the CDS. The two strings then describe different e
 
 The rule applies to every transcript, with or without an incomplete CDS start.
 
+### Whole alleles in HGVSc on a transcript with RNA edits
+
+**Classification: potential upstream erratum, reproduced on chromosome 21 against the
+VEP 116 RefSeq cache; mechanism traced in the installed VEP 116.0 source; no upstream
+acknowledgement. DuckVEP follows the executable.**
+
+`hgvs_transcript` (`TranscriptVariationAllele.pm` lines 1474–1514) builds the
+notation from the clipped and 3-prime-shifted edit. On a transcript that carries an
+`_rna_edit` attribute it then overwrites both notation alleles with the row's whole
+feature alleles. Positions and kind stay those of the clipped, shifted edit, so the
+bases no longer fit them. The attribute need not lie near the variant: a poly(A) tail
+appended after the last transcript base is enough.
+
+| Record | Transcript | VEP HGVSc | Bases of the placed edit |
+| --- | --- | --- | --- |
+| `21:33539220 A>ATCA` | `NM_001136005.1` | `c.97_98insTGA` | `c.97_98insATG` |
+| `21:39175457 AT>TA` | `NM_001320795.1` | `c.*132_*131insTA` | `c.*132_*131insT` |
+| `21:21797414 AAG>TTA` | `NR_109958.1` | `n.759delinsTTA` | `n.759delinsTT` |
+
+The first record is shifted two bases and VEP prints the inserted bases unrotated.
+The other two keep a base that the alleles share.
+
+The behavior is the `DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h). A saturating indel corpus
+around the RNA edits of chromosome 21 met the shape on 6,077 of 836,655 HGVSc pairs.
+That corpus does not estimate prevalence in called variants.
+
 ### Upstream known bugs and DuckVEP
 
 VEP publishes a list of known bugs. Where one changes output inside DuckVEP's
