@@ -1385,15 +1385,17 @@ duckvep_scalar_hgvs_store_protein(duckvep_scalar_state_t *state,
  * borrow the worker scratch. */
 /* HGVS numbering follows Ensembl's transcript mapper. A declared RNA programme
  * is mapped through the kernel edit relation (substitutions keep every
- * coordinate; length changes enter cdna_edit_*), so only an edited transcript
- * without a declared programme has no coordinate authority here. */
+ * coordinate; length changes enter cdna_edit_*). An edited transcript without
+ * a declared programme, or with a length change the relation cannot carry,
+ * has no coordinate authority here. */
 static int
 duckvep_scalar_hgvs_rna_edits_displace(const duckvep_owned_model_t *model,
 	uint32_t tx_idx)
 {
 	if (!(model->transcript_flags[tx_idx] & DUCKVEP_TX_RNA_EDIT))
 		return 0;
-	return model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u;
+	return model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u ||
+	    duckvep_core_model_rna_edits_unmapped(model, tx_idx);
 }
 
 static int

@@ -302,6 +302,9 @@ int duckvep_core_model_load_relations(duckvep_owned_model_t *model,
 /* Publishes, checks region references, lifts circular models and opens the
  * kernel. Destroys the model on failure. */
 int duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t error_size);
+/* 1 when transcript t declares a length-changing RNA edit inside its exons
+ * that the kernel edit relation does not carry. */
+int duckvep_core_model_rna_edits_unmapped(const duckvep_owned_model_t *model, size_t t);
 int duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *model,
     char *error, size_t error_size);
 void duckvep_owned_model_destroy(duckvep_owned_model_t *model);
