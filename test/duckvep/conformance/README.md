@@ -135,6 +135,24 @@ GNU Make control variables and optional property compiler flags, and rechecks al
 and untracked source inputs—including ignored compiler inputs in the complete C property
 source/vendor closure—after the final evidence input has been consumed.
 
+## RNA-edit neighbourhood corpus
+
+`rna_edit_fuzz.R` writes a seeded VCF that saturates the neighbourhood of every RNA
+edit of a RefSeq model (built as in
+[`human_refseq_grch38_sources.md`](../../../benchmarks/data/human_refseq_grch38_sources.md)):
+every base within 40 bp of an edit's genomic anchor, every base within 12 bp of the CDS
+ends of an edited coding transcript, and 3,000 seeded exonic draws widened 8 bp into
+the introns. Each position takes single- and multi-base substitutions, insertions and
+deletions. VEP 116 with `--refseq` and DuckVEP annotate the same VCF.
+
+```sh
+Rscript test/duckvep/conformance/rna_edit_fuzz.R refseq21.duckdb reference21.parquet \
+  rna_edit_fuzz_chr21.vcf 20261121
+```
+
+The VCF is a function of the model's transcripts, regions and RNA edits, the reference
+chunks, the seed, and the DuckDB release that runs the sampling.
+
 ## VEP-rs structural boundaries
 
 `vep_rs_sv_boundary.R` compares lengthless symbolic insertion subtypes and
