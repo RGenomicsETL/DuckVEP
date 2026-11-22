@@ -123,6 +123,12 @@ typedef struct duckvep_owned_model {
 	int32_t *cdna_edit_deltas;
 	int32_t *cdna_edit_misalignments;
 	size_t cdna_edit_count;
+	/* Edited spliced cDNA per RNA-edited transcript (zero length elsewhere),
+	 * derived at finish; NULL when no transcript carries an RNA edit. */
+	uint8_t *edited_cdna_bytes;
+	uint64_t *edited_cdna_offsets;
+	uint32_t *edited_cdna_lengths;
+	size_t edited_cdna_length;
 	uint8_t *cds_sequence_bytes;
 	size_t cds_sequence_length;
 	uint8_t *cdna_sequence_bytes;

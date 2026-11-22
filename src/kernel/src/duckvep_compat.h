@@ -48,7 +48,13 @@ typedef enum duckvep_compat_flag {
      * unedited exons (Exon::cdna_start ignores edits) from the slice position
      * moved by get_misalignment_offset, which counts only edits at or before
      * the edited cdna_start and applies only to NM_/XM_ transcripts. */
-    DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS = UINT32_C(1) << 9
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS = UINT32_C(1) << 9,
+    /* A BAM-edited cache (info.txt `bam`) makes VEP enable
+     * --use_transcript_ref: TranscriptVariation::_get_ref_allele reads the
+     * reference allele from the edited spliced_seq, so a substitution prints
+     * the edited base and a deletion 3-prime shifts the edited bases
+     * against the genome. */
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF = UINT32_C(1) << 10
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -81,7 +87,8 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED |
                        DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES |
                        DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA |
-                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS);
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS |
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF);
     }
     return policy;
 }

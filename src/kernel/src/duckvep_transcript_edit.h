@@ -90,6 +90,11 @@ typedef struct duckvep_transcript_edit {
     uint16_t ref_length;
     uint16_t alt_length;
     int8_t transcript_strand;
+    /* Edited-transcript bases of the genomic event span, transcript
+     * oriented, when VEP reads the reference allele from the edited
+     * transcript (--use_transcript_ref); NULL uses `ref`. */
+    const uint8_t *transcript_ref;
+    uint16_t transcript_ref_length;
     duckvep_edit_set_t cds_edits;
     uint8_t cds_status; /* duckvep_cds_edit_status_t; meaningful when cds_built */
     uint8_t cds_built;  /* zero until the optional CDS extension is attached */

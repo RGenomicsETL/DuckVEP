@@ -98,6 +98,9 @@ typedef struct duckvep_hgvs_dna_fact {
     const uint8_t *spelled_alt;
     uint16_t spelled_ref_length;
     uint16_t spelled_alt_length;
+    /* Nonzero when spelled_ref is transcript oriented (the edited-transcript
+     * reference allele) rather than forward strand. */
+    uint8_t spelled_ref_transcript_oriented;
     int32_t shift_offset;
     int8_t transcript_strand;
     uint8_t numbering; /* duckvep_hgvs_numbering_t */

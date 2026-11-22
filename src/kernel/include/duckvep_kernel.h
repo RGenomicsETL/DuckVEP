@@ -370,6 +370,14 @@ typedef struct duckvep_sequence_pool {
     const uint64_t *cdna_offset;
     const uint32_t *cdna_length;
     uint8_t         cdna_provided;
+    /* Optional spliced cDNA with the transcript's RNA edits applied
+     * (Ensembl Transcript::spliced_seq on an edited model), transcript
+     * oriented and indexed by edited cDNA position. A zero length marks a
+     * transcript without an edited sequence. */
+    const uint8_t  *edited_cdna_bytes;
+    size_t          edited_cdna_bytes_len;
+    const uint64_t *edited_cdna_offset;
+    const uint32_t *edited_cdna_length;
 } duckvep_sequence_pool_t;
 
 /* ----------------------------------------------------------- compact output
