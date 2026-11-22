@@ -20,6 +20,7 @@
 #include "duckvep_compat.h"
 #include "duckvep_codon.h"
 #include "duckvep_delta.h"
+#include "duckvep_dna.h"
 #include "duckvep_effect.h"
 #include "duckvep_event.h"
 #include "duckvep_projection.h"
@@ -34,6 +35,9 @@
 
 #define DUCKVEP_STRINGIFY_INNER(value) #value
 #define DUCKVEP_STRINGIFY(value) DUCKVEP_STRINGIFY_INNER(value)
+/* Longest multi-base substitution whose edited-transcript reference allele
+ * feeds splice differing regions; longer ones keep the genomic allele. */
+#define DUCKVEP_SPLICE_EDITED_REF_MAX 64u
 
 #if defined(__GNUC__) || defined(__clang__)
 #define DUCKVEP_NOINLINE __attribute__((noinline))
@@ -1954,6 +1958,26 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
         insertion_apply_region_boundaries(
             tx, &c->model->exons, (size_t)tx_idx, event,
             sorted_span, sorted_rank, &region);
+        /* BaseVariationFeatureOverlapAllele::_get_differing_regions compares
+         * the reference allele's variation_feature_seq, which
+         * --use_transcript_ref reads from the edited transcript. */
+        uint8_t edited_ref[DUCKVEP_SPLICE_EDITED_REF_MAX];
+        const uint8_t *transcript_ref = NULL;
+        uint16_t transcript_ref_length = 0u;
+        if (c->model->has_seq && feature_ref_length > 1u &&
+            feature_ref_length == feature_alt_length &&
+            feature_ref_length <= DUCKVEP_SPLICE_EDITED_REF_MAX &&
+            duckvep_project_transcript_ref(
+                tx, &c->model->exons, &c->model->seq, (size_t)tx_idx,
+                event->feature_start1, event->feature_end1,
+                &transcript_ref, &transcript_ref_length) &&
+            transcript_ref_length == feature_ref_length) {
+            for (uint16_t b = 0u; b < transcript_ref_length; b++)
+                edited_ref[b] = fwd ? transcript_ref[b]
+                    : (uint8_t)duckvep_dna_complement(
+                          (char)transcript_ref[transcript_ref_length - 1u - b]);
+            feature_ref = edited_ref;
+        }
         duckvep_splice_state_t splice = sorted_span
             ? duckvep_splice_classify_differing_regions_sorted_with_windows(
                 tx, &c->model->exons, (size_t)tx_idx,

@@ -4163,71 +4163,6 @@ static duckvep_hgvs_status_t hgvs_sequence_status(uint8_t status) {
     }
 }
 
-/* TranscriptVariation::_get_ref_allele under --use_transcript_ref: a
- * non-insertion feature whose genomic2cdna result has at most two pairs and
- * starts and ends on cDNA reads its reference from the edited spliced_seq,
- * cdna_start..cdna_end, transcript oriented. Within one exon the result has
- * two pairs exactly when the span crosses one RNA insertion edit, whose bases
- * then belong to the reference; an RNA deletion edit inside the span leaves a
- * gap (three pairs) and the genomic allele stands. */
-static void hgvs_transcript_ref_attach(
-    const duckvep_transcript_model_t *transcripts,
-    const duckvep_exon_model_t *exons,
-    const duckvep_sequence_pool_t *sequences,
-    duckvep_transcript_edit_t *edit) {
-    const duckvep_event_t *event = &edit->event;
-    size_t tx = edit->tx_idx;
-    uint32_t first_cdna, last_cdna, first_exon, last_exon, low, high;
-    uint32_t raw_low, raw_high;
-    uint64_t offset;
-    uint32_t length;
-    size_t i, crossed = 0u;
-
-    if (!transcripts->flags ||
-        !(transcripts->flags[tx] & DUCKVEP_TX_RNA_EDIT) ||
-        !duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
-            DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF) ||
-        !sequences->edited_cdna_bytes || !sequences->edited_cdna_offset ||
-        !sequences->edited_cdna_length || tx >= sequences->transcript_count ||
-        event->feature_start1 == 0u || event->feature_start1 > event->feature_end1 ||
-        (uint64_t)event->feature_end1 - event->feature_start1 + 1u !=
-            (uint64_t)edit->feature_ref_length)
-        return;
-    length = sequences->edited_cdna_length[tx];
-    offset = sequences->edited_cdna_offset[tx];
-    if (!length || offset > sequences->edited_cdna_bytes_len ||
-        length > sequences->edited_cdna_bytes_len - offset ||
-        !duckvep_project_genomic_to_cdna(transcripts, exons, tx,
-            event->feature_start1, &first_cdna, &first_exon) ||
-        !duckvep_project_genomic_to_cdna(transcripts, exons, tx,
-            event->feature_end1, &last_cdna, &last_exon) ||
-        first_exon != last_exon)
-        return;
-    low = first_cdna < last_cdna ? first_cdna : last_cdna;
-    high = first_cdna < last_cdna ? last_cdna : first_cdna;
-    if (low == 0u || high > length || (uint64_t)high - low + 1u > UINT16_MAX ||
-        (uint64_t)high - low + 1u < (uint64_t)edit->feature_ref_length ||
-        !duckvep_project_edited_to_raw_cdna(transcripts, tx, low, &raw_low) ||
-        !duckvep_project_edited_to_raw_cdna(transcripts, tx, high, &raw_high))
-        return;
-    if (transcripts->cdna_edit_offset != NULL) {
-        for (i = transcripts->cdna_edit_offset[tx];
-             i < transcripts->cdna_edit_offset[tx + 1u] &&
-             i < transcripts->cdna_edit_count; i++) {
-            uint32_t start = transcripts->cdna_edit_start1[i];
-            if (start <= raw_low || start > raw_high) continue;
-            if (transcripts->cdna_edit_delta[i] < 0) return;
-            crossed++;
-        }
-    }
-    if (crossed > 1u ||
-        (crossed == 0u) != ((uint64_t)high - low + 1u ==
-                            (uint64_t)edit->feature_ref_length))
-        return;
-    edit->transcript_ref = sequences->edited_cdna_bytes + offset + (low - 1u);
-    edit->transcript_ref_length = (uint16_t)(high - low + 1u);
-}
-
 duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
     const duckvep_transcript_model_t *transcripts, const duckvep_exon_model_t *exons,
     const duckvep_sequence_pool_t *sequences, const duckvep_variant_batch_t *variants,
@@ -4244,7 +4179,12 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
         return DUCKVEP_HGVS_INVALID_ARG;
     *edit = *facts->transcript_edit;
     const duckvep_event_t *event = facts->event;
-    hgvs_transcript_ref_attach(transcripts, exons, sequences, edit);
+    if ((uint64_t)event->feature_end1 - event->feature_start1 + 1u ==
+            (uint64_t)edit->feature_ref_length)
+        (void)duckvep_project_transcript_ref(
+            transcripts, exons, sequences, edit->tx_idx,
+            event->feature_start1, event->feature_end1,
+            &edit->transcript_ref, &edit->transcript_ref_length);
     if (!lookup)
         (void)duckvep_transcript_edit_cds_fill_prepared(transcripts, exons, sequences,
             variants, scratch->edits, scratch->edits_cap, edit);

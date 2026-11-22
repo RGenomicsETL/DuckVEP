@@ -59,6 +59,23 @@ int duckvep_project_edited_to_raw_cdna(const duckvep_transcript_model_t *transcr
                                        size_t tx_idx,
                                        uint32_t edited_pos,
                                        uint32_t *raw_pos_out);
+/* TranscriptVariation::_get_ref_allele under --use_transcript_ref (VEP 116
+ * compat flag HGVS_RNA_EDIT_TRANSCRIPT_REF): a non-insertion feature whose
+ * genomic2cdna result has at most two pairs and starts and ends on cDNA reads
+ * its reference allele from the edited spliced_seq, cdna_start..cdna_end,
+ * transcript oriented. Within one exon the result has two pairs exactly when
+ * the span crosses one RNA insertion edit, whose bases then belong to the
+ * allele; an RNA deletion edit inside the span leaves a gap and the genomic
+ * allele stands. Returns 1 and borrows the bases from `sequences` when the
+ * edited allele applies, 0 otherwise. */
+int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts,
+                                   const duckvep_exon_model_t *exons,
+                                   const duckvep_sequence_pool_t *sequences,
+                                   size_t tx_idx,
+                                   uint32_t feature_start1,
+                                   uint32_t feature_end1,
+                                   const uint8_t **ref_out,
+                                   uint16_t *ref_length_out);
 /* Edited spliced cDNA length, and the unedited length (sum of exon lengths,
  * Ensembl Transcript::length). Both are 0 for an invalid transcript. */
 uint32_t duckvep_project_transcript_cdna_length(
