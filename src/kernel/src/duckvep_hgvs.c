@@ -3424,11 +3424,27 @@ static duckvep_hgvs_status_t hgvs_protein_fact_build_window(
             *out = fact;
             return DUCKVEP_HGVS_OK;
         }
-        reference = hgvs_protein_window_base(
-            context, &fact.reference, &fact.window, 0, fact.ref_offset);
-        reference_last = hgvs_protein_window_base(
-            context, &fact.reference, &fact.window, 0,
-            fact.ref_offset + fact.ref_length - 1u);
+        if (fact.alt_length == 0u &&
+            duckvep_compat_enabled(
+                (duckvep_compat_profile_t)context->compatibility_profile,
+                DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT)) {
+            /* _get_hgvs_peptides 3-prime shifts a peptide deletion through
+             * _check_peptides_post_var before the start_lost override. */
+            fact.shape = (uint8_t)DUCKVEP_HGVS_PROTEIN_DELETION;
+            status = hgvs_protein_shift_simple(&fact);
+            if (status != DUCKVEP_HGVS_OK) return status;
+            status = duckvep_hgvs_protein_base(&fact, 0, 0u, &reference);
+            if (status != DUCKVEP_HGVS_OK) return status;
+            status = duckvep_hgvs_protein_base(
+                &fact, 0, fact.ref_length - 1u, &reference_last);
+            if (status != DUCKVEP_HGVS_OK) return status;
+        } else {
+            reference = hgvs_protein_window_base(
+                context, &fact.reference, &fact.window, 0, fact.ref_offset);
+            reference_last = hgvs_protein_window_base(
+                context, &fact.reference, &fact.window, 0,
+                fact.ref_offset + fact.ref_length - 1u);
+        }
         if (reference == 0u || reference_last == 0u) {
             return DUCKVEP_HGVS_MISSING_PEPTIDE;
         }
