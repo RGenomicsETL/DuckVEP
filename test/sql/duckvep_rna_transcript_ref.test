@@ -1,0 +1,37 @@
+# name: test/sql/duckvep_rna_transcript_ref.test
+# description: HGVSc reference alleles read from the RNA-edited transcript (VEP --use_transcript_ref)
+# group: [duckvep]
+
+require duckvep
+
+# A BAM-edited VEP 116 cache enables --use_transcript_ref, so
+# TranscriptVariation::_get_ref_allele reads the reference allele from the
+# edited spliced sequence. On this minus-strand transcript an RNA edit turns
+# cDNA 5 from T into G: an SNV on that base prints the edited base as the
+# reference (genome-wide witness NR_003700.1 22:21484050 C>T, VEP n.899A>A),
+# while the unedited neighbour keeps its own base.
+statement ok
+CREATE TABLE regions AS SELECT 0::UINTEGER seq_region, 32::UBIGINT sequence_length, 'minus'::VARCHAR seq_region_name;
+
+statement ok
+CREATE TABLE tx AS SELECT 0::UINTEGER transcript_index, 0::UINTEGER seq_region, 11::UBIGINT transcript_start, 22::UBIGINT transcript_end, -1::TINYINT strand, 0::UINTEGER gene_index, 256::UBIGINT transcript_flags, NULL::UBIGINT cds_start, NULL::UBIGINT cds_end, NULL::BLOB cds_sequence, NULL::UTINYINT codon_table, NULL::BLOB pre_cds_sequence, NULL::BLOB post_cds_sequence, 'GACTTGCCAAGG'::BLOB cdna_sequence;
+
+statement ok
+CREATE TABLE ex AS SELECT 0::UINTEGER transcript_index, 11::UBIGINT exon_start, 22::UBIGINT exon_end, 1::UBIGINT exon_cdna_start, 12::UBIGINT exon_cdna_end, -1::TINYINT phase, -1::TINYINT end_phase;
+
+statement ok
+CREATE TABLE ed AS SELECT 0::UINTEGER transcript_index, 5::UINTEGER cdna_start, 5::UINTEGER cdna_end, 'T'::VARCHAR expected_substrate, 'G'::VARCHAR alternate_sequence, 'substitution'::VARCHAR operation_kind, 'Ensembl116:_rna_edit'::VARCHAR programme_name, 'transcript_attrib:SeqEdit'::VARCHAR evidence_name, 0::UTINYINT boundary_overrides;
+
+query I
+SELECT loaded FROM duckvep_model_load('tref', 'SELECT * FROM regions', 'SELECT * FROM tx', 'SELECT * FROM ex', reference_fasta := '__WORKING_DIRECTORY__/test/data/duckvep/rna/transcript_ref.fa', rna_edit_query := 'SELECT * FROM ed');
+----
+1
+
+statement ok
+CREATE TABLE ev AS SELECT i::UBIGINT event_index, 0::UINTEGER seq_region, p::UBIGINT position, r reference, a alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1, 18, 'A', 'G'), (2, 19, 'A', 'G')) s(i, p, r, a);
+
+query ITT
+SELECT event_index, transcript_hgvs, duckvep_status FROM query(duckvep_annotate_sql('ev', 'tref', struct_pack(hgvs := true, rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
+----
+1	n.5G>C	supported
+2	n.4T>C	supported

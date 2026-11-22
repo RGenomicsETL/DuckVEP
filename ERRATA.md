@@ -443,6 +443,65 @@ The behavior is the `DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA` entry of the
 [compatibility policy](src/kernel/src/duckvep_compat.h). Without it the bound is the
 edited transcript length, and these bases are `3_prime_UTR_variant`.
 
+### The reference allele of a BAM-edited RefSeq cache
+
+**Classification: VEP 116 configuration behavior, reproduced genome-wide against the
+VEP 116 RefSeq cache; mechanism traced in the installed VEP 116.0 source. DuckVEP
+follows the executable.**
+
+The RefSeq cache `info.txt` carries a `bam` line. `Config.pm` (lines 563–568) then
+enables `--use_transcript_ref`, and `TranscriptVariation::_get_ref_allele`
+(`TranscriptVariation.pm` lines 440–468) reads the reference allele of a feature that
+maps to cDNA from the edited `spliced_seq`. HGVSc prints that allele, and
+`_genomic_shift` (`TranscriptVariationAllele.pm` lines 411–466) rotates it against the
+genome when it 3-prime shifts a deletion. When the span crosses one RNA insertion edit
+the allele carries the inserted bases.
+
+| Record | Transcript | VEP HGVSc | Genomic-allele HGVSc |
+| --- | --- | --- | --- |
+| `22:21484050 C>T` | `NR_003700.1` | `n.899A>A` | `n.899G>A` |
+| `22:21484049 CC>C` | `NR_003700.1` | `n.899del` | `n.900del` |
+
+Running VEP with `--use_given_ref` on a 517-row sample of the genome-wide differences
+reproduces the genomic-allele column for every HGVSc row; consequences and HGVSp do
+not change. `BaseVariationFeatureOverlapAllele::_get_differing_regions` compares the
+same allele, so a multi-base substitution over an RNA substitution edit locates its
+splice-region bases against it (`Y:56953154 TC>AA` on `NM_001394353.1` is
+`5_prime_UTR_variant` only).
+
+The behavior is the `DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h). Without it the reference
+allele is the genomic one.
+
+### The protein range of a start-lost in-frame deletion
+
+**Classification: VEP 116 output convention, reproduced on chromosome 18 against the
+VEP 116 RefSeq cache; mechanism traced in the installed VEP 116.0 source.**
+
+`_get_hgvs_peptides` 3-prime shifts an in-frame peptide deletion through
+`_check_peptides_post_var` before the `start_lost` branch of
+`_get_hgvs_protein_format` (`TranscriptVariationAllele.pm` lines 2140–2150) replaces
+the alternate with `?`. The printed range is the shifted one.
+
+| Record | Transcript | VEP HGVSp | Unshifted range |
+| --- | --- | --- | --- |
+| `18:3253249 TGTC>T` | `NM_006471.4` | `p.Ser3?` | `p.Ser2?` |
+
+The behavior is the `DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h).
+
+### VEP 116 crashes next to an empty amino_acid_sub
+
+**Classification: oracle failure. VEP 116 dies; there is no VEP output to reproduce.**
+
+Fifteen RefSeq translations carry an `amino_acid_sub` attribute with an empty
+replacement, which removes an in-frame stop from the peptide. VEP 116 dies with
+`substr outside of string` (`VariationEffect.pm` near line 1340) on some insertions next
+to the CDS 3' end of these transcripts, for example `18:26856123` on
+`NM_001364289.2`. The genome-wide oracle VCF leaves out nine bases around the CDS 3'
+end of those transcripts. DuckVEP withholds their sequences
+(`unsupported_translation_edit`) and reports them unresolved.
+
 ### Upstream known bugs and DuckVEP
 
 VEP publishes a list of known bugs. Where one changes output inside DuckVEP's
