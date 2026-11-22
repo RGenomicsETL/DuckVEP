@@ -128,6 +128,7 @@ typedef struct duckvep_owned_model {
 	uint8_t *edited_cdna_bytes;
 	uint64_t *edited_cdna_offsets;
 	uint32_t *edited_cdna_lengths;
+	uint32_t *edited_cdna_tail_lengths;
 	size_t edited_cdna_length;
 	uint8_t *cds_sequence_bytes;
 	size_t cds_sequence_length;

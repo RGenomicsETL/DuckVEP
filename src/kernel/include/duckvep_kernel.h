@@ -378,6 +378,9 @@ typedef struct duckvep_sequence_pool {
     size_t          edited_cdna_bytes_len;
     const uint64_t *edited_cdna_offset;
     const uint32_t *edited_cdna_length;
+    /* Trailing bases of the edited cDNA appended after the last raw cDNA
+     * base (a poly(A) tail RNA edit); NULL means none. */
+    const uint32_t *edited_cdna_tail_length;
 } duckvep_sequence_pool_t;
 
 /* ----------------------------------------------------------- compact output

@@ -2596,6 +2596,35 @@ static int delta_transcript_has_sequence(
            tx_idx < seq->transcript_count && seq->cds_length[tx_idx] > 0u;
 }
 
+/* Transcript::spliced_seq carries bases an RNA edit appends after the last
+ * cDNA base (a poly(A) tail), and VEP translates into them when a stop is
+ * lost. The edited cDNA ends with the post-CDS sequence followed by that
+ * tail, so borrow its suffix when the transcript has one. */
+static void delta_context_extend_post_cds_tail(
+    const duckvep_sequence_pool_t *seq, size_t tx_idx,
+    duckvep_coding_context_t *ctx) {
+    uint64_t offset;
+    uint32_t length, tail;
+    size_t suffix;
+
+    if (seq->edited_cdna_tail_length == NULL || seq->edited_cdna_length == NULL ||
+        seq->edited_cdna_offset == NULL || seq->edited_cdna_bytes == NULL ||
+        tx_idx >= seq->transcript_count)
+        return;
+    tail = seq->edited_cdna_tail_length[tx_idx];
+    length = seq->edited_cdna_length[tx_idx];
+    offset = seq->edited_cdna_offset[tx_idx];
+    if (tail == 0u || ctx->post_cds_length > SIZE_MAX - tail)
+        return;
+    suffix = ctx->post_cds_length + tail;
+    if ((uint64_t)suffix > length || offset > seq->edited_cdna_bytes_len ||
+        length > seq->edited_cdna_bytes_len - offset)
+        return;
+    ctx->post_cds_bases = seq->edited_cdna_bytes + (size_t)offset +
+        (size_t)(length - suffix);
+    ctx->post_cds_length = suffix;
+}
+
 static void delta_context_borrow_peptide_edits(
     const duckvep_sequence_pool_t *seq,
     size_t                         tx_idx,
@@ -2778,6 +2807,7 @@ DUCKVEP_INTERNAL_API duckvep_variant_coding_context_status_t duckvep_coding_cont
             ctx->post_cds_bases = seq->flank_bytes + (size_t)offset;
             ctx->post_cds_length = length;
         }
+        delta_context_extend_post_cds_tail(seq, tx_idx, ctx);
     }
     ctx->post_cds_complete = seq->flanks_complete != 0u;
     return DUCKVEP_VARIANT_CODING_CONTEXT_OK;
