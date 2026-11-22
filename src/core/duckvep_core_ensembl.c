@@ -148,7 +148,9 @@ static const char *const transcripts_sql[] = {
 		"bool_or(aty.code = 'readthrough_tra') AS readthrough_transcript, ",
 		"bool_or(aty.code = 'upstream_ATG') AS upstream_atg, ",
 		"bool_or(aty.code = '_rna_edit') AS rna_edit, "
-		"bool_or(aty.code IN ('_transl_start', '_transl_end')) AS rna_boundary_override ",
+		"bool_or(aty.code IN ('_transl_start', '_transl_end')) AS rna_boundary_override, ",
+		"try_cast(max(CAST(ta.value AS VARCHAR)) FILTER (WHERE aty.code = '_transl_start') AS BIGINT) AS rna_transl_start, ",
+		"try_cast(max(CAST(ta.value AS VARCHAR)) FILTER (WHERE aty.code = '_transl_end') AS BIGINT) AS rna_transl_end ",
 		"FROM query_table(core_schema || '.transcript_attrib') ta ",
 		"JOIN query_table(core_schema || '.attrib_type') aty USING (attrib_type_id) ",
 		"JOIN source_transcripts t ON t.source_transcript_id = ta.transcript_id ",
@@ -204,7 +206,7 @@ static const char *const transcripts_sql[] = {
 		"tl.start_exon_id, tl.end_exon_id, tl.seq_start, tl.seq_end, ",
 		"ta.mane_select_refseq, ta.mane_plus_clinical_refseq, ",
 		"ta.mane_select_refseq_count, ta.mane_plus_clinical_refseq_count, "
-		"ta.rna_boundary_override, ",
+		"ta.rna_boundary_override, ta.rna_transl_start, ta.rna_transl_end, ",
 		"tla.peptide_edits, tla.max_protein_position, ",
 		"CAST((CASE WHEN tl.translation_id IS NOT NULL THEN 1 ELSE 0 END) + ",
 		"(CASE WHEN t.transcript_biotype = 'protein_coding' THEN 2 ELSE 0 END) + ",
@@ -429,7 +431,7 @@ static const char *const transcripts_sql[] = {
 		"JOIN exon_sequences es USING (source_exon_id) ",
 		"GROUP BY e.source_transcript_id",
 		"), prepared AS MATERIALIZED (",
-		"SELECT tg.*, el.exons, eg.edited_cds_cdna_start, eg.edited_cds_cdna_end, ",
+		"SELECT tg.*, el.exons, eg.edited_cds_cdna_start, eg.edited_cds_cdna_end, eg.internal_edits, ",
 		"eg.edited_bounds_mapped, coalesce(mm.mature_mirna_regions, ",
 		"[]::STRUCT(cdna_start UBIGINT, cdna_end UBIGINT, ",
 		"mature_mirna_start UBIGINT, mature_mirna_end UBIGINT)[]) ",
@@ -567,7 +569,9 @@ static const char *const transcripts_sql[] = {
 		"AND p.start_phase IN (-1, 0) AND (p.end_phase IN (-1, 0) "
 		"OR p.edited_cds_cdna_end - p.edited_cds_cdna_start <> p.cds_cdna_end - p.cds_cdna_start) "
 		"AND (p.transcript_flags & 48) = 0 "
-		"AND NOT coalesce(p.rna_boundary_override, false) "
+		"AND (NOT coalesce(p.rna_boundary_override, false) OR (len(p.internal_edits) > 0 "
+		"AND coalesce(p.rna_transl_start, p.edited_cds_cdna_start) = p.edited_cds_cdna_start "
+		"AND coalesce(p.rna_transl_end, p.edited_cds_cdna_end) = p.edited_cds_cdna_end)) "
 		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.cds_cdna_start AS UBIGINT) END AS rna_cds_cdna_start, "
@@ -578,7 +582,9 @@ static const char *const transcripts_sql[] = {
 		"AND p.start_phase IN (-1, 0) AND (p.end_phase IN (-1, 0) "
 		"OR p.edited_cds_cdna_end - p.edited_cds_cdna_start <> p.cds_cdna_end - p.cds_cdna_start) "
 		"AND (p.transcript_flags & 48) = 0 "
-		"AND NOT coalesce(p.rna_boundary_override, false) "
+		"AND (NOT coalesce(p.rna_boundary_override, false) OR (len(p.internal_edits) > 0 "
+		"AND coalesce(p.rna_transl_start, p.edited_cds_cdna_start) = p.edited_cds_cdna_start "
+		"AND coalesce(p.rna_transl_end, p.edited_cds_cdna_end) = p.edited_cds_cdna_end)) "
 		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.cds_cdna_end AS UBIGINT) END AS rna_cds_cdna_end, "
@@ -589,7 +595,9 @@ static const char *const transcripts_sql[] = {
 		"AND p.start_phase IN (-1, 0) AND (p.end_phase IN (-1, 0) "
 		"OR p.edited_cds_cdna_end - p.edited_cds_cdna_start <> p.cds_cdna_end - p.cds_cdna_start) "
 		"AND (p.transcript_flags & 48) = 0 "
-		"AND NOT coalesce(p.rna_boundary_override, false) "
+		"AND (NOT coalesce(p.rna_boundary_override, false) OR (len(p.internal_edits) > 0 "
+		"AND coalesce(p.rna_transl_start, p.edited_cds_cdna_start) = p.edited_cds_cdna_start "
+		"AND coalesce(p.rna_transl_end, p.edited_cds_cdna_end) = p.edited_cds_cdna_end)) "
 		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.codon_table AS UTINYINT) END AS rna_codon_table, "

@@ -3434,7 +3434,8 @@ duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *mo
 		    (end - start + 1u) % 3u != 0) ||
 		    (model->transcript_flags[t] & (16u | 32u)) != 0 ||
 		    (model->rna_boundary_overrides != NULL &&
-		    model->rna_boundary_overrides[t] != 0) ||
+		    model->rna_boundary_overrides[t] != 0 &&
+		    !duckvep_transcript_has_internal_rna_edit(model, t)) ||
 		    (model->transcript_flags[t] & DUCKVEP_TX_RNA_EDIT &&
 		    (model->rna_presence == NULL || model->rna_presence[t] == 0))) {
 			duckvep_sql_set_error(error, error_size,
