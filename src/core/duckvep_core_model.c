@@ -3408,6 +3408,26 @@ duckvep_transcript_has_internal_rna_edit(const duckvep_owned_model_t *model, siz
 	    model->rna_starts[duckvep_rna_row_ascending(model, t, 0)] <= model->cdna_sequence_lengths[t];
 }
 
+/* Whole codons on the edited axis: the raw coding span plus the length every
+ * RNA edit starting inside it adds (a replacement that completes the stop). */
+static int
+duckvep_edited_cds_whole_codons(const duckvep_owned_model_t *model, size_t t,
+    uint32_t start, uint32_t end)
+{
+	size_t k, rows = duckvep_rna_row_count(model, t);
+	int64_t length = (int64_t)end - (int64_t)start + 1;
+
+	for (k = 0; k < rows; k++) {
+		size_t row = duckvep_rna_row_ascending(model, t, k);
+
+		if (model->rna_starts[row] < start || model->rna_starts[row] > end)
+			continue;
+		length += (int64_t)model->rna_alt_lengths[row] -
+		    ((int64_t)model->rna_ends[row] + 1 - (int64_t)model->rna_starts[row]);
+	}
+	return length > 0 && length % 3 == 0;
+}
+
 int
 duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *model,
     char *error, size_t error_size)
@@ -3430,8 +3450,8 @@ duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *mo
 		    !duckvep_codon_table_supported((duckvep_codon_table_t)code) ||
 		    model->cdna_sequence_lengths[t] == 0 ||
 		    end > model->cdna_sequence_lengths[t] ||
-		    (!duckvep_transcript_has_internal_rna_edit(model, t) &&
-		    (end - start + 1u) % 3u != 0) ||
+		    ((end - start + 1u) % 3u != 0 &&
+		    !duckvep_edited_cds_whole_codons(model, t, start, end)) ||
 		    (model->transcript_flags[t] & (16u | 32u)) != 0 ||
 		    (model->rna_boundary_overrides != NULL &&
 		    model->rna_boundary_overrides[t] != 0 &&

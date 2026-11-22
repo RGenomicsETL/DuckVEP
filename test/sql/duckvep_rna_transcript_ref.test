@@ -28,7 +28,7 @@ SELECT loaded FROM duckvep_model_load('tref', 'SELECT * FROM regions', 'SELECT *
 1
 
 statement ok
-CREATE TABLE ev AS SELECT i::UBIGINT event_index, 0::UINTEGER seq_region, p::UBIGINT position, r reference, a alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1, 18, 'A', 'G'), (2, 19, 'A', 'G')) s(i, p, r, a);
+CREATE TABLE ev AS SELECT i::UBIGINT event_index, 0::UINTEGER seq_region, p::UBIGINT AS position, r AS reference, a AS alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1, 18, 'A', 'G'), (2, 19, 'A', 'G')) s(i, p, r, a);
 
 query ITT
 SELECT event_index, transcript_hgvs, duckvep_status FROM query(duckvep_annotate_sql('ev', 'tref', struct_pack(hgvs := true, rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
