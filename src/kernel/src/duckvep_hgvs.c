@@ -907,6 +907,9 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
     duckvep_hgvs_dna_fact_t result;
     duckvep_hgvs_status_t status;
     size_t pattern_length;
+    size_t loop_length;
+    const uint8_t *pattern;
+    int8_t pattern_strand;
     uint32_t event_low1;
     uint32_t event_high1;
     uint32_t shifted_low1;
@@ -1046,31 +1049,37 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
         first_flank1 = shift_reference->start1 + pre_length - 1u;
         flank_available = pre_length;
     }
+    /* _genomic_shift rotates allele_string[0], which --use_transcript_ref
+     * fills from the edited transcript: it can carry an RNA insertion edit's
+     * bases and be longer than the genomic span it moves. */
+    if (!alternate && edit->transcript_ref != NULL &&
+        edit->transcript_ref_length >= pattern_length) {
+        pattern = edit->transcript_ref;
+        pattern_strand = edit->transcript_strand;
+        loop_length = edit->transcript_ref_length;
+    } else {
+        pattern = alternate ? result.alt : result.ref;
+        pattern_strand = (int8_t)1;
+        loop_length = pattern_length;
+    }
     /* TranscriptVariationAllele::perform_shift leaves pattern_length - 1
      * reference bases in the fetched flank when the flank is at least as long
      * as the allele. This slightly odd loop limit is part of VEP 116 output. */
-    limit = flank_available < (uint32_t)pattern_length
+    limit = flank_available < (uint32_t)loop_length
         ? flank_available
-        : flank_available - (uint32_t)pattern_length + 1u;
+        : flank_available - (uint32_t)loop_length + 1u;
 
     while (shift < limit) {
         uint8_t pattern_base;
         uint8_t reference_base;
         size_t pattern_index = edit->transcript_strand > 0
-            ? (size_t)(shift % (uint32_t)pattern_length)
-            : pattern_length - 1u -
-                (size_t)(shift % (uint32_t)pattern_length);
+            ? (size_t)(shift % (uint32_t)loop_length)
+            : loop_length - 1u -
+                (size_t)(shift % (uint32_t)loop_length);
         uint32_t reference_position = edit->transcript_strand > 0
             ? first_flank1 + shift : first_flank1 - shift;
-        const uint8_t *pattern = alternate ? result.alt : result.ref;
-        int8_t pattern_strand = (int8_t)1;
-        if (!alternate && edit->transcript_ref != NULL &&
-            (size_t)edit->transcript_ref_length == pattern_length) {
-            pattern = edit->transcript_ref;
-            pattern_strand = edit->transcript_strand;
-        }
         status = hgvs_oriented_allele_base(
-            pattern, pattern_length, pattern_strand, 0u, pattern_index,
+            pattern, loop_length, pattern_strand, 0u, pattern_index,
             &pattern_base);
         if (status != DUCKVEP_HGVS_OK) return status;
         status = hgvs_reference_base(
@@ -4155,9 +4164,12 @@ static duckvep_hgvs_status_t hgvs_sequence_status(uint8_t status) {
 }
 
 /* TranscriptVariation::_get_ref_allele under --use_transcript_ref: a
- * non-insertion feature whose ends both map to cDNA within one exon reads its
- * reference from the edited spliced_seq, transcript oriented. Spans the
- * mapper splits around a length-changing RNA edit keep the genomic allele. */
+ * non-insertion feature whose genomic2cdna result has at most two pairs and
+ * starts and ends on cDNA reads its reference from the edited spliced_seq,
+ * cdna_start..cdna_end, transcript oriented. Within one exon the result has
+ * two pairs exactly when the span crosses one RNA insertion edit, whose bases
+ * then belong to the reference; an RNA deletion edit inside the span leaves a
+ * gap (three pairs) and the genomic allele stands. */
 static void hgvs_transcript_ref_attach(
     const duckvep_transcript_model_t *transcripts,
     const duckvep_exon_model_t *exons,
@@ -4166,8 +4178,10 @@ static void hgvs_transcript_ref_attach(
     const duckvep_event_t *event = &edit->event;
     size_t tx = edit->tx_idx;
     uint32_t first_cdna, last_cdna, first_exon, last_exon, low, high;
+    uint32_t raw_low, raw_high;
     uint64_t offset;
     uint32_t length;
+    size_t i, crossed = 0u;
 
     if (!transcripts->flags ||
         !(transcripts->flags[tx] & DUCKVEP_TX_RNA_EDIT) ||
@@ -4191,11 +4205,27 @@ static void hgvs_transcript_ref_attach(
         return;
     low = first_cdna < last_cdna ? first_cdna : last_cdna;
     high = first_cdna < last_cdna ? last_cdna : first_cdna;
-    if (low == 0u || high > length ||
-        (uint64_t)high - low + 1u != (uint64_t)edit->feature_ref_length)
+    if (low == 0u || high > length || (uint64_t)high - low + 1u > UINT16_MAX ||
+        (uint64_t)high - low + 1u < (uint64_t)edit->feature_ref_length ||
+        !duckvep_project_edited_to_raw_cdna(transcripts, tx, low, &raw_low) ||
+        !duckvep_project_edited_to_raw_cdna(transcripts, tx, high, &raw_high))
+        return;
+    if (transcripts->cdna_edit_offset != NULL) {
+        for (i = transcripts->cdna_edit_offset[tx];
+             i < transcripts->cdna_edit_offset[tx + 1u] &&
+             i < transcripts->cdna_edit_count; i++) {
+            uint32_t start = transcripts->cdna_edit_start1[i];
+            if (start <= raw_low || start > raw_high) continue;
+            if (transcripts->cdna_edit_delta[i] < 0) return;
+            crossed++;
+        }
+    }
+    if (crossed > 1u ||
+        (crossed == 0u) != ((uint64_t)high - low + 1u ==
+                            (uint64_t)edit->feature_ref_length))
         return;
     edit->transcript_ref = sequences->edited_cdna_bytes + offset + (low - 1u);
-    edit->transcript_ref_length = edit->feature_ref_length;
+    edit->transcript_ref_length = (uint16_t)(high - low + 1u);
 }
 
 duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
@@ -4233,7 +4263,8 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
         (transcripts->flags[edit->tx_idx] & DUCKVEP_TX_RNA_EDIT) &&
         duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
             DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES)) {
-        if (edit->transcript_ref) {
+        if (edit->transcript_ref &&
+            edit->transcript_ref_length == edit->feature_ref_length) {
             dna->spelled_ref = edit->transcript_ref;
             dna->spelled_ref_length = edit->transcript_ref_length;
             dna->spelled_ref_transcript_oriented = 1u;
