@@ -1555,7 +1555,6 @@ duckvep_load_transcripts(duckvep_source_t *source,
 				    rna_starts[row] > UINT32_MAX || rna_ends[row] > UINT32_MAX ||
 				    rna_ends[row] < rna_starts[row] ||
 				    rna_ends[row] > cdna_length ||
-				    (rna_ends[row] - rna_starts[row] + 1u) % 3u != 0u ||
 				    !duckvep_codon_table_supported((duckvep_codon_table_t)rna_tables[row])))) {
 					duckvep_sql_set_error(error, error_size,
 					    "original RNA coding authority is incomplete or invalid");
@@ -3431,7 +3430,8 @@ duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *mo
 		    !duckvep_codon_table_supported((duckvep_codon_table_t)code) ||
 		    model->cdna_sequence_lengths[t] == 0 ||
 		    end > model->cdna_sequence_lengths[t] ||
-		    (end - start + 1u) % 3u != 0 ||
+		    (!duckvep_transcript_has_internal_rna_edit(model, t) &&
+		    (end - start + 1u) % 3u != 0) ||
 		    (model->transcript_flags[t] & (16u | 32u)) != 0 ||
 		    (model->rna_boundary_overrides != NULL &&
 		    model->rna_boundary_overrides[t] != 0) ||
