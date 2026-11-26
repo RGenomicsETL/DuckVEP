@@ -1,0 +1,218 @@
+# name: test/sql/duckvep_vep_cache.test
+# description: duckvep_vep_cache_transcripts over the Storable fixtures that
+#   test/data/vep_cache/make_fixture.pl writes.
+# group: [duckvep]
+
+require duckvep
+
+# Every transcript with a stable identifier, once: NR_000003.1's transcript
+# (dbID 3) is stored in both windows of region 1 and comes from the first.
+query TTITIIIII
+SELECT seq_region_name, region_file, transcript_id, stable_id, transcript_start, transcript_end, strand,
+       translation_start_exon, translation_end_exon
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST')
+ORDER BY transcript_id;
+----
+1	1/1-1000000.gz	1	NM_000001.1	101	230	1	1	2
+1	1/1-1000000.gz	2	ENST00000000002	101	230	1	1	2
+1	1/1-1000000.gz	3	12345	999901	1000100	-1	NULL	NULL
+1	1/1000001-2000000.gz	4	ENST00000000004	1500000	1500100	-1	NULL	NULL
+MT	MT/1-1000000.gz	6	rna-ND1	3307	4262	-1	NULL	NULL
+MT	MT/1-1000000.gz	7	trnL	3230	3304	-1	NULL	NULL
+MT	MT/1-1000000.gz	8	4535	4000	4100	-1	NULL	NULL
+
+# The selection of VEP --refseq: a RefSeq accession as stable identifier or
+# display xref label; on MT also four digits or an upper-case gene symbol.
+query T
+SELECT stable_id FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST', transcripts := 'refseq')
+ORDER BY transcript_id;
+----
+NM_000001.1
+12345
+rna-ND1
+4535
+
+# --merged applies that test to the transcripts from the RefSeq cache only.
+query TT
+SELECT stable_id, source_cache
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST', transcripts := 'merged')
+WHERE source_cache IS NOT NULL ORDER BY transcript_id;
+----
+NM_000001.1	RefSeq
+ENST00000000002	Ensembl
+
+query I
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST', transcripts := 'merged');
+----
+7
+
+# Region, coordinate system, translation and gene fields.
+query TITTTIITTIIIIIIITIIIT
+SELECT seq_region_name, seq_region_length, circular, coord_system_name, coord_system_version, coord_system_rank,
+       version, biotype, gene_stable_id, gene_version, translation_id, translation_start, translation_end,
+       cdna_coding_start, cdna_coding_end, codon_table, translation_stable_id, translation_version,
+       length(spliced_seq), length(translateable_seq), peptide
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST')
+WHERE transcript_id IN (1, 6) ORDER BY transcript_id;
+----
+1	2000000	0	chromosome	TEST	1	2	protein_coding	G1	3	1001	11	20	11	50	1	NM_000001.1.p	1	60	40	MAAAAAAAAAAA
+MT	16569	1	chromosome	TEST	1	1	lncRNA	ND1	NULL	NULL	NULL	NULL	NULL	NULL	2	NULL	NULL	956	NULL	NULL
+
+# Nested relations: exons in rank order, cDNA mapper pairs, attributes and
+# translation edits.
+query ITIIIII
+SELECT transcript_id, e.stable_id, e.rank, e.exon_start, e.exon_end, e.phase, e.end_phase
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST'), unnest(exons) u(e)
+WHERE transcript_id = 1 ORDER BY e.rank;
+----
+1	NM_000001.1.e1	1	101	130	-1	0
+1	NM_000001.1.e2	2	201	230	0	-1
+
+query IIIIII
+SELECT transcript_id, p.cdna_start, p.cdna_end, p.genomic_start, p.genomic_end, p.ori
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST'), unnest(mapper_pairs) u(p)
+WHERE transcript_id IN (1, 3) ORDER BY transcript_id, p.cdna_start;
+----
+1	1	30	101	130	1
+1	31	60	201	230	1
+3	1	200	999901	1000100	-1
+
+query TT
+SELECT a.code, a.value
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST'), unnest(attributes) u(a)
+WHERE transcript_id = 1 ORDER BY a.code;
+----
+_rna_edit	15 15 G
+gencode_basic	GENCODE basic
+
+query TIIT
+SELECT q.code, q.edit_start, q.edit_end, q.alt_seq
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST'), unnest(translation_edits) u(q);
+----
+_selenocysteine	5	5	U
+
+# A non-coding transcript has no translation edit list; an empty list stays empty.
+query ITI
+SELECT transcript_id, translation_edits IS NULL, len(translation_edits)
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST')
+WHERE transcript_id IN (2, 3) ORDER BY transcript_id;
+----
+2	0	0
+3	1	NULL
+
+# Projection: a single nested column.
+query I
+SELECT sum(len(exons)) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST');
+----
+9
+
+statement error
+SELECT * FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST', transcripts := 'gencode');
+----
+transcripts must be 'ensembl', 'refseq' or 'merged'
+
+statement error
+SELECT * FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST', transcripts := NULL);
+----
+require a nonempty cache directory
+
+statement error
+SELECT * FROM duckvep_vep_cache_transcripts('test/data/vep_cache/missing');
+----
+cannot open cache directory
+
+statement error
+SELECT * FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good');
+----
+holds no transcript region files
+
+# Malformed region files end in an error that names the defect.
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_truncated/1_TEST');
+----
+truncated Storable image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_magic/1_TEST');
+----
+is not a Storable image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_backref/1_TEST');
+----
+back-reference to object 99 of 1 decoded
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_oversize/1_TEST');
+----
+truncated Storable image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_hash_count/1_TEST');
+----
+hash of 2147483647 entries longer than the image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_array_count/1_TEST');
+----
+array of 2147483647 items longer than the image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_opcode/1_TEST');
+----
+unsupported Storable opcode 26 (SX_CODE)
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_unknown_opcode/1_TEST');
+----
+unknown Storable opcode 96
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_deep/1_TEST');
+----
+Storable nesting deeper than 256 levels
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_trailing/1_TEST');
+----
+trailing bytes after the Storable image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_native/1_TEST');
+----
+native byte order Storable image
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_sereal_file/1_TEST');
+----
+is a Sereal image; only Storable caches are readable
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_sereal_info/1_TEST');
+----
+is a sereal cache; only Storable caches are readable
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_not_hash/1_TEST');
+----
+is not a hash of sequence regions
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_wrong_region/1_TEST');
+----
+holds another sequence region
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_integer/1_TEST');
+----
+transcript_start is not an integer
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_utf8/1_TEST');
+----
+stable_id is not UTF-8
+
+statement error
+SELECT count(*) FROM duckvep_vep_cache_transcripts('test/data/vep_cache/bad_repeat/1_TEST');
+----
+repeats with other coordinates

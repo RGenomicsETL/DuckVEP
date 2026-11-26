@@ -1,0 +1,3 @@
+species	test
+assembly	TEST
+serialiser_type	storable

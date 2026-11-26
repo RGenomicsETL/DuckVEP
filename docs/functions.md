@@ -34,7 +34,8 @@ FROM query(duckvep_annotate_sql('demo_events', 'demo', {hgvs: true}))
 
 | Section | Function | Kind | Purpose |
 | --- | --- | --- | --- |
-| [Model: build and load](#model-build-and-load) | [`duckvep_ensembl_regions_sql`](#duckvep_ensembl_regions_sql) | scalar | SQL that turns an Ensembl core schema and a tiled FASTA into the regions relation. |
+| [Model: build and load](#model-build-and-load) | [`duckvep_vep_cache_transcripts`](#duckvep_vep_cache_transcripts) | table | Read the transcripts of a VEP cache directory, with exons, mapper pairs, attributes and edited sequences. |
+| | [`duckvep_ensembl_regions_sql`](#duckvep_ensembl_regions_sql) | scalar | SQL that turns an Ensembl core schema and a tiled FASTA into the regions relation. |
 | | [`duckvep_ensembl_transcripts_sql`](#duckvep_ensembl_transcripts_sql) | scalar | SQL that builds the transcripts relation, with CDS and flank sequence and exons. |
 | | [`duckvep_ensembl_regulation_features_sql`](#duckvep_ensembl_regulation_features_sql) | scalar | SQL that builds regulatory and motif features from an Ensembl funcgen schema. |
 | | [`duckvep_model_receipt_sql`](#duckvep_model_receipt_sql) | scalar | SQL that summarizes a prepared model with counts and content hashes. |
@@ -73,6 +74,37 @@ FROM query(duckvep_annotate_sql('demo_events', 'demo', {hgvs: true}))
 An Ensembl release is compiled once into an immutable, resident transcript model that annotation functions then read by name. A model is loaded from ordinary relations: regions, transcripts (with their CDS and flanking sequence) and exons. In production the relations come from an Ensembl core database through the three `duckvep_ensembl_*_sql` builders; the examples here use the one-transcript fixture from `test/data/duckvep/readme.sql`.
 
 Prebuilt human models are published in the [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset on Hugging Face; its card gives the load queries for [`duckvep_model_load`](#duckvep_model_load).
+
+A model can also be built from a VEP cache: [`duckvep_vep_cache_transcripts`](#duckvep_vep_cache_transcripts) reads the cache, `scripts/vep_cache_core_input.sql` presents it as the core schema that the builders read, and `scripts/build_cache_model.R` runs the build.
+
+<a id="duckvep_vep_cache_transcripts"></a>
+
+### duckvep_vep_cache_transcripts
+
+Reads the transcript region files of a VEP cache directory (`SPECIES/VERSION`, the directory that holds `info.txt` and one subdirectory per sequence region) and returns one row per transcript. Region files are the `<start>-<end>.gz` files of each region subdirectory; variant, regulation and other files are ignored. Each file is a gzip-compressed Perl Storable image in network order, as VEP writes it; a Sereal cache, a native byte order image or a Storable opcode that VEP does not write is an error. Files are read one at a time in region-name and window order, with the bundled HTSlib, and decoded into memory that is released before the next file. Every length and back-reference is checked against the image, so a malformed file ends the scan with an error that names the file and byte offset.
+
+VEP stores a transcript in every window it overlaps. The scan returns the first copy and skips the later copies with the same region, dbID and `_source_cache`; a later copy with other coordinates is an error. Transcripts without a stable identifier are skipped, as VEP skips them.
+
+Signature:
+
+```text
+duckvep_vep_cache_transcripts(directory VARCHAR, transcripts := 'ensembl') -> TABLE
+```
+
+Parameters:
+
+| Parameter | Description |
+| --- | --- |
+| `directory` | The cache directory, for example `~/.vep/homo_sapiens_refseq/116_GRCh38`. |
+| `transcripts` | `'ensembl'` (default) returns every transcript. `'refseq'` applies the selection of VEP `--refseq`: the stable identifier or the display xref label must look like a RefSeq accession (`^[A-Z]{2}_[0-9]`), and on `MT` a four-digit or `(rna-)?[A-Z0-9]{3,}` identifier is also kept. `'merged'` applies that test to the transcripts whose `source_cache` is `RefSeq`, as VEP `--merged` does. |
+
+Returns: region columns `seq_region_name`, `region_file` (the file of the returned copy), `seq_region_length`, `circular`, `coord_system_name`, `coord_system_version`, `coord_system_rank`; transcript columns `transcript_id` (the source database dbID), `stable_id`, `version`, `transcript_start`, `transcript_end`, `strand`, `biotype`, `source`, `source_cache`, `is_canonical`, `gene_stable_id`, `gene_version`, `gene_symbol`, `ccds`; translation columns `translation_id`, `translation_stable_id`, `translation_version`, `translation_start`, `translation_end` (offsets in the start and end exon), `translation_start_exon`, `translation_end_exon` (exon ranks); the coding bounds in the cDNA VEP uses, `cdna_coding_start` and `cdna_coding_end`; `codon_table`; `bam_edit_status`; the sequences VEP serialised, `spliced_seq` (cDNA, with RNA edits applied), `translateable_seq` (CDS) and `peptide`; and four lists of structs: `exons` (`rank`, `stable_id`, `exon_start`, `exon_end`, `strand`, `phase`, `end_phase`), `mapper_pairs` (the cDNA to genome pairs of the transcript mapper: `cdna_start`, `cdna_end`, `genomic_start`, `genomic_end`, `ori`), `attributes` (`code`, `value`) and `translation_edits` (`code`, `edit_start`, `edit_end`, `alt_seq`). A value that the cache does not hold is NULL. The scan runs on one thread.
+
+```sql
+SELECT stable_id, len(exons) AS exons, cdna_coding_start, cdna_coding_end
+FROM duckvep_vep_cache_transcripts('test/data/vep_cache/good/1_TEST', transcripts := 'refseq')
+ORDER BY transcript_id;
+```
 
 <a id="duckvep_ensembl_regions_sql"></a>
 
