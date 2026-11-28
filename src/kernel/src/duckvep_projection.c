@@ -1475,6 +1475,38 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
     return 1;
 }
 
+int duckvep_project_transcript_anchor_base(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    const duckvep_sequence_pool_t    *sequences,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos1,
+    uint8_t                          *base) {
+    const uint8_t *edited;
+    uint32_t length, cdna;
+    char edited_base;
+
+    if (transcripts == NULL || exons == NULL || sequences == NULL ||
+        base == NULL || genomic_pos1 == 0u ||
+        tx_idx >= transcripts->transcript_count || transcripts->flags == NULL ||
+        !(transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT) ||
+        !duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF) ||
+        !project_spliced_seq(transcripts, sequences, tx_idx, 0, &edited, &length) ||
+        !duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+            genomic_pos1, &cdna, NULL) ||
+        cdna == 0u || cdna > length)
+        return 0;
+    edited_base = duckvep_dna_normalize((char)edited[cdna - 1u], 0);
+    if (edited_base == '\0') return 0;
+    if (transcripts->strand[tx_idx] < 0)
+        edited_base = duckvep_dna_complement(edited_base);
+    if ((uint8_t)edited_base == (uint8_t)duckvep_dna_normalize((char)*base, 0))
+        return 0;
+    *base = (uint8_t)edited_base;
+    return 1;
+}
+
 int duckvep_project_transcript_alleles(
     const duckvep_transcript_model_t *transcripts,
     const duckvep_exon_model_t       *exons,

@@ -92,6 +92,17 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
  * duckvep_project_transcript_cds supplies the matching reference CDS.
  * `batch` is a one-variant batch (variant index 0) over `bytes` (REF then
  * ALT) and the scalar fields. */
+/* The anchor base of an uploaded variant under the same rule: a genomic base
+ * outside the feature span that maps one-to-one onto a cDNA base of an
+ * RNA-edited transcript reads the edited cDNA, genome oriented. Replaces
+ * `*base` and returns 1 when the edited base differs from it. */
+int duckvep_project_transcript_anchor_base(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    const duckvep_sequence_pool_t    *sequences,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos1,
+    uint8_t                          *base);
 typedef struct duckvep_transcript_allele_view {
     duckvep_variant_batch_t batch;
     uint16_t chrom_id;

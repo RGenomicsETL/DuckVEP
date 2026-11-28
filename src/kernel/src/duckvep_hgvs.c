@@ -1500,6 +1500,10 @@ duckvep_hgvs_status_t duckvep_hgvs_shifted_cds_edit_build(
         status = hgvs_reference_base(
             reference, anchor_position1, 1, allele_scratch + allele_length);
         if (status != DUCKVEP_HGVS_OK) return status;
+        /* The CDS edit checks the anchor against the edited transcript. */
+        (void)duckvep_project_transcript_anchor_base(
+            transcripts, exons, seq, edit->tx_idx, anchor_position1,
+            allele_scratch + allele_length);
         allele.alt = allele_scratch;
         allele.alt_length = fact->alt_length;
         allele.anchor_ref = allele_scratch + allele_length;
