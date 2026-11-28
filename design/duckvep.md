@@ -670,7 +670,7 @@ SELECT * FROM query(duckvep_model_receipt_sql(
 ));
 ```
 
-RefSeq and merged models are built from the VEP cache directory. `duckvep_vep_cache_transcripts`
+RefSeq models are built from the VEP cache directory. `duckvep_vep_cache_transcripts`
 reads the cache (`transcripts := 'refseq'` applies VEP `--refseq` selection,
 `'merged'` applies it to the RefSeq-sourced transcripts of a merged cache),
 `scripts/vep_cache_core_input.sql` presents the result as the core schema that the
@@ -699,7 +699,7 @@ The extension's SQL builder does not itself:
 - download or parse Ensembl MySQL dump artifacts; the explicit `r/duckhtsbench` producer
   owns that transport for the registered Ensembl 116 GRCh38 artifact;
 - reproduce the remaining non-core VEP 116 transcript sources and selection rules,
-  including `estgene` and the Ensembl `otherfeatures` database (RefSeq and merged models
+  including `estgene` and the Ensembl `otherfeatures` database (RefSeq models
   are built from the VEP cache instead, below);
 - apply arbitrary length-changing/range Translation SeqEdits;
 - extend full-model receipts and indexed-cache differentials beyond human GRCh37/38 and

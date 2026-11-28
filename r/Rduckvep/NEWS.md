@@ -2,7 +2,7 @@
 
 The first release. It bundles DuckVEP 2.0.0.
 
-- The bundled extension reads VEP caches with `duckvep_vep_cache_transcripts()`, annotates RefSeq and merged models, and applies transcript RNA edits as segments split at the edits.
+- The bundled extension reads VEP caches with `duckvep_vep_cache_transcripts()`, annotates RefSeq models, and applies transcript RNA edits as segments split at the edits.
 
 - String arguments of the model and haplotype functions must each be one nonempty string, and `overwrite` and `hgvs` must be `TRUE` or `FALSE`; the error names the argument.
 - `rduckvep_haplotypes()` works on the C API v2 host: it stages the calls with `duckvep_haplotype_load_sql()` under a unique job name, runs the statements on the connection and reads `duckvep_haplotype_scan()`, dropping the job if staging fails.
