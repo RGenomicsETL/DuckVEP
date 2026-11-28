@@ -2786,7 +2786,7 @@ static duckvep_hgvs_status_t hgvs_protein_frameshift_fact(
     size_t position0;
     size_t alternate_position0;
     int64_t alternate_offset;
-    uint8_t reference;
+    uint8_t reference = 0u;
     uint8_t alternate;
 
     if (context == NULL || fact == NULL || start_position1 == 0u ||
