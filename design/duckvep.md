@@ -670,6 +670,17 @@ SELECT * FROM query(duckvep_model_receipt_sql(
 ));
 ```
 
+RefSeq and merged models are built from the VEP cache directory. `duckvep_vep_cache_transcripts`
+reads the cache (`transcripts := 'refseq'` applies VEP `--refseq` selection,
+`'merged'` applies it to the RefSeq-sourced transcripts of a merged cache),
+`scripts/vep_cache_core_input.sql` presents the result as the core schema that the
+builders above read, and `scripts/build_cache_model.R` runs the build. RNA edits come
+from the cache `_rna_edit` attributes and are loaded as segments split at the edits, as
+VEP's `TranscriptMapper` builds them; `scripts/vep_cache_rna_check.sql` compares the
+model's edited cDNA, CDS and coding bounds with the cached ones and fails the build on a
+difference. `benchmarks/data/human_refseq_grch38_sources.md` gives the pins, commands,
+selection rules and RNA-edit census for the GRCh38 RefSeq cache.
+
 The registered `duckvep_ensembl116_model` artifact has one clean-cache producer in
 `r/duckhtsbench`. Its registry rows pin the public Ensembl 116 `homo_sapiens_core_116_38`
 and `homo_sapiens_funcgen_116_38` `CHECKSUMS`, schema, and required table dumps plus the
@@ -688,9 +699,9 @@ The extension's SQL builder does not itself:
 - download or parse Ensembl MySQL dump artifacts; the explicit `r/duckhtsbench` producer
   owns that transport for the registered Ensembl 116 GRCh38 artifact;
 - reproduce the remaining non-core VEP 116 transcript sources and selection rules,
-  including `estgene` and `otherfeatures`/RefSeq;
-- apply transcript-to-genome sequence corrections or arbitrary length-changing/range
-  Translation SeqEdits;
+  including `estgene` and the Ensembl `otherfeatures` database (RefSeq and merged models
+  are built from the VEP cache instead, below);
+- apply arbitrary length-changing/range Translation SeqEdits;
 - extend full-model receipts and indexed-cache differentials beyond human GRCh37/38 and
   *P. falciparum* to more Ensembl species, assemblies, and codon-table combinations;
 - preserve the complete Ensembl xref, protein-feature, supporting-feature, attribute, and
@@ -1447,8 +1458,8 @@ The execution split is:
   wider bounded reference lookup and must not widen that exact shift slice;
 - transcripts whose sequence differs from the genomic exon sequence may reject reuse of
   that genomic shift and rerun `perform_shift` over the corrected transcript sequence.
-  VEP encounters this in some RefSeq models; it is a separate model capability, not a
-  property of RefSeq identifiers themselves; and
+  VEP encounters this in RefSeq models with RNA edits; the model records it per transcript,
+  not per identifier; and
 - protein `p.` HGVS consumes the alternate peptide difference produced by the same edit
   set used for phased consequence classification.
 

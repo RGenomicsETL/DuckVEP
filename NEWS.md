@@ -2,6 +2,12 @@
 
 The first release.
 
+## RefSeq transcripts, RNA edits and the VEP cache reader
+
+- `duckvep_vep_cache_transcripts(directory, transcripts := ...)` reads the transcripts of a VEP cache directory with their exons, mapper pairs, attributes and edited sequences. `'refseq'` and `'merged'` apply the transcript selection of VEP `--refseq` and `--merged`.
+- `scripts/build_cache_model.R` builds a RefSeq or merged model from a cache and a reference FASTA, with `scripts/vep_cache_core_input.sql` presenting the cache to the `duckvep_ensembl_*_sql` builders. `scripts/vep_cache_rna_check.sql` compares each modelled RNA-edited transcript with the cache and stops the build on a difference.
+- Transcripts carry RNA edits (substitutions, insertions, deletions and replacements) as segments split at the edits, as VEP's `TranscriptMapper` builds them. Consequences, HGVSc and HGVSp are computed on the edited transcript. `benchmarks/data/human_refseq_grch38_sources.md` gives the GRCh38 RefSeq pins, build commands and RNA-edit census.
+
 ## Model and benchmark-input publication
 
 - `scripts/publish-models.sh` and `scripts/publish-benchmark-inputs.sh` stage a dataset,
