@@ -53,12 +53,21 @@ typedef enum duckvep_compat_flag {
      * --use_transcript_ref: TranscriptVariation::_get_ref_allele reads the
      * reference allele from the edited spliced_seq, so a substitution prints
      * the edited base and a deletion 3-prime shifts the edited bases
-     * against the genome. */
+     * against the genome. VariationFeatureOverlap::new applies the uploaded
+     * ALT to that allele, so it is the coding reference too. */
     DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF = UINT32_C(1) << 10,
     /* _get_hgvs_peptides 3-prime shifts an in-frame peptide deletion
      * (_check_peptides_post_var) before the start_lost override replaces its
      * alternate with '?', so the printed range is the shifted one. */
-    DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT = UINT32_C(1) << 11
+    DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT = UINT32_C(1) << 11,
+    /* A cache entry of an RNA-edited transcript without a serialised
+     * spliced_seq (DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) makes
+     * Transcript::spliced_seq return the unedited cDNA, which
+     * _get_ref_allele still indexes by the edited cdna_start: the feature
+     * reference allele is the raw base at the edited coordinate. The
+     * reference codon is translateable_seq with that allele substituted
+     * (TranscriptVariationAllele::codon), not the stored CDS. */
+    DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ = UINT32_C(1) << 12
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -93,7 +102,8 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA |
                        DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS |
                        DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF |
-                       DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT);
+                       DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT |
+                       DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ);
     }
     return policy;
 }
