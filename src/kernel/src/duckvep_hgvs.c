@@ -2475,9 +2475,21 @@ static size_t hgvs_protein_reference_size(const duckvep_coding_context_t *contex
 
 static uint8_t hgvs_protein_reference_base(const duckvep_coding_context_t *context,
     const duckvep_hgvs_protein_reference_t *reference, size_t position0) {
+    uint8_t residue;
+
     if (reference && reference->bases)
         return position0 < reference->length ? reference->bases[position0] : 0u;
-    return duckvep_coding_context_peptide_base(context, 0, position0);
+    residue = duckvep_coding_context_peptide_base(context, 0, position0);
+    /* This is TranscriptVariation::_peptide, the cached Transcript::translate
+     * peptide, whose first residue is M whenever the first codon is a start
+     * codon of the table (Transcript.pm lines 2162-2164), CTG and TTG
+     * initiators included. Codon-level peptides keep the plain translation. */
+    if (position0 == 0u && residue != 0u && residue != (uint8_t)'M' &&
+        context->ref_cds != NULL && context->ref_cds_len >= 3u &&
+        duckvep_codon_is_start(context->ref_cds,
+            (duckvep_codon_table_t)context->codon_table))
+        residue = (uint8_t)'M';
+    return residue;
 }
 
 static uint8_t hgvs_protein_type_residue(
