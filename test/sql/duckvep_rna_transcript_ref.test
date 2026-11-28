@@ -35,3 +35,51 @@ SELECT event_index, transcript_hgvs, duckvep_status FROM query(duckvep_annotate_
 ----
 1	n.5G>C	supported
 2	n.4T>C	supported
+
+# The same rule makes the edited transcript the coding reference: the uploaded
+# ALT is applied to the edited base, never tested against the genome. Here a
+# coding minus-strand transcript has cDNA 5 edited from T to G, turning codon 2
+# from TTG into TGG (genome-wide witness NM_001313893.1 13:30462544, VEP
+# A>G synonymous c.465C>C, A>C stop_gained c.465C>G, A>AT c.464dup).
+statement ok
+CREATE TABLE ctx AS SELECT 0::UINTEGER transcript_index, 0::UINTEGER seq_region, 11::UBIGINT transcript_start, 22::UBIGINT transcript_end, -1::TINYINT strand, 0::UINTEGER gene_index, 259::UBIGINT transcript_flags, 11::UBIGINT cds_start, 22::UBIGINT cds_end, 'GACTGGCCAAGG'::BLOB cds_sequence, 1::UTINYINT codon_table, ''::BLOB pre_cds_sequence, ''::BLOB post_cds_sequence, 'GACTTGCCAAGG'::BLOB cdna_sequence;
+
+statement ok
+CREATE TABLE cex AS SELECT * REPLACE (0::TINYINT AS phase, 0::TINYINT AS end_phase) FROM ex;
+
+query I
+SELECT loaded FROM duckvep_model_load('cref', 'SELECT * FROM regions', 'SELECT * FROM ctx', 'SELECT * FROM cex', reference_fasta := '__WORKING_DIRECTORY__/test/data/duckvep/rna/transcript_ref.fa', rna_edit_query := 'SELECT * FROM ed');
+----
+1
+
+statement ok
+CREATE TABLE cev AS SELECT i::UBIGINT event_index, 0::UINTEGER seq_region, p::UBIGINT AS position, r AS reference, a AS alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1, 18, 'A', 'C'), (2, 18, 'A', 'G'), (3, 18, 'A', 'T'), (4, 17, 'CA', 'C'), (5, 19, 'A', 'G')) s(i, p, r, a);
+
+query ITTTT
+SELECT event_index, consequence, transcript_hgvs, protein_hgvs, duckvep_status FROM query(duckvep_annotate_sql('cev', 'cref', struct_pack(hgvs := true, rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
+----
+1	synonymous_variant	c.5G>G	p.Trp2=	supported
+2	missense_variant	c.5G>C	p.Trp2Ser	supported
+3	stop_gained	c.5G>A	p.Trp2Ter	supported
+4	frameshift_variant	c.5del	p.Trp2CysfsTer?	supported
+5	missense_variant	c.4T>C	p.Trp2Arg	supported
+
+# When VEP's spliced_seq of an RNA-edited transcript is the unedited cDNA
+# (DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ, bit 19), the feature reference
+# allele is the raw base at the edited coordinate while the CDS around it
+# stays edited: codon 2 is TTG against an edited TGG (genome-wide witness
+# NM_002537.3, whose cache entry holds no spliced_seq).
+statement ok
+CREATE TABLE utx AS SELECT * REPLACE ((259 | 524288)::UBIGINT AS transcript_flags) FROM ctx;
+
+query I
+SELECT loaded FROM duckvep_model_load('uref', 'SELECT * FROM regions', 'SELECT * FROM utx', 'SELECT * FROM cex', reference_fasta := '__WORKING_DIRECTORY__/test/data/duckvep/rna/transcript_ref.fa', rna_edit_query := 'SELECT * FROM ed');
+----
+1
+
+query ITTT
+SELECT event_index, consequence, transcript_hgvs, duckvep_status FROM query(duckvep_annotate_sql('cev', 'uref', struct_pack(hgvs := true, rich := true, upstream_distance := 0, downstream_distance := 0))) WHERE event_index <= 3 ORDER BY event_index;
+----
+1	missense_variant	c.5T>G	supported
+2	missense_variant	c.5T>C	supported
+3	stop_gained	c.5T>A	supported

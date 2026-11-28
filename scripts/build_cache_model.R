@@ -70,6 +70,12 @@ edited <- dbGetQuery(con, "SELECT count(*) AS n FROM model_transcripts WHERE (tr
 if (edited > 0) {
   run("CREATE TABLE model_rna_edits AS FROM query(duckvep_ensembl_rna_edits_sql(",
       "'core_input', 'model_transcripts'))")
+  # An RNA-edited transcript whose cache entry holds no spliced_seq (BAM edit
+  # failed, or never attempted) gets the unedited Transcript::spliced_seq at
+  # run time: DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ (bit 19).
+  run("UPDATE model_transcripts SET transcript_flags = transcript_flags | 524288 ",
+      "WHERE (transcript_flags & 256) != 0 AND transcript_stable_id IN ",
+      "(SELECT stable_id FROM vep_cache WHERE spliced_seq IS NULL)")
 }
 # The edited cDNA, CDS and coding bounds of every modelled RNA-edited
 # transcript must be the ones VEP serialised; see vep_cache_rna_check.sql.

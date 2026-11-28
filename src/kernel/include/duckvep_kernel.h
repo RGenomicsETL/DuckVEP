@@ -190,7 +190,12 @@ typedef enum duckvep_tx_flag {
     DUCKVEP_TX_INITIAL_METHIONINE     = UINT64_C(1) << 17,
     /* VEP adds its RefSeq misalignment offset to HGVS transcript positions
      * (NM_/XM_ stable id with _rna_edit attributes). */
-    DUCKVEP_TX_HGVS_RNA_MISALIGNMENT  = UINT64_C(1) << 18
+    DUCKVEP_TX_HGVS_RNA_MISALIGNMENT  = UINT64_C(1) << 18,
+    /* VEP's spliced_seq of this RNA-edited transcript is the unedited cDNA
+     * (the cache holds no edited spliced_seq), still indexed by edited cDNA
+     * positions: the transcript reference reads raw bases at edited
+     * coordinates (HGVS_RNA_EDIT_TRANSCRIPT_REF). */
+    DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ = UINT64_C(1) << 19
 } duckvep_tx_flag_t;
 
 /* ---------------------------------------------------- borrowed input views
