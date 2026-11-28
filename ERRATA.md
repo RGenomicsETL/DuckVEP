@@ -469,6 +469,19 @@ same allele, so a multi-base substitution over an RNA substitution edit locates 
 splice-region bases against it (`Y:56953154 TC>AA` on `NM_001394353.1` is
 `5_prime_UTR_variant` only).
 
+The same allele is the coding reference. `VariationFeatureOverlap::new`
+(`VariationFeatureOverlap.pm` lines 167–184) builds every feature allele from
+`_get_ref_allele` and the uploaded alternate allele, so the codon change applies the
+uploaded ALT to the edited base and the uploaded REF is never compared with an
+RNA-edited coding base. A substitution edit inside a CDS changes what an uploaded
+allele means rather than refusing it.
+
+| Record | Transcript | Edit | VEP consequence | VEP HGVSc | VEP HGVSp |
+| --- | --- | --- | --- | --- | --- |
+| `13:30462544 A>G` | `NM_001313893.1` | cDNA 1406 T to C | `synonymous_variant` | `c.465C>C` | `p.Tyr155=` |
+| `13:30462544 A>C` | `NM_001313893.1` | cDNA 1406 T to C | `stop_gained` | `c.465C>G` | `p.Tyr155Ter` |
+| `13:30462544 A>AT` | `NM_001313893.1` | cDNA 1406 T to C | `frameshift_variant&stop_gained` | `c.464dup` | |
+
 The behavior is the `DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF` entry of the
 [compatibility policy](src/kernel/src/duckvep_compat.h). Without it the reference
 allele is the genomic one.

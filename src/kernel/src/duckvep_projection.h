@@ -76,6 +76,48 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
                                    uint32_t feature_end1,
                                    const uint8_t **ref_out,
                                    uint16_t *ref_length_out);
+/* Transcript-local view of one uploaded small variant under the same
+ * --use_transcript_ref rule (HGVS_RNA_EDIT_TRANSCRIPT_REF): the edited
+ * transcript is the reference authority. VEP replaces the feature reference
+ * allele with the edited spliced_seq and applies the uploaded ALT to it
+ * (TranscriptVariation::_get_ref_allele, VariationFeatureOverlap::new), so
+ * coding consequences never test the uploaded REF against an RNA-edited base.
+ * Every REF byte whose genomic base maps one-to-one onto an edited cDNA base
+ * takes that base, genome oriented; bases outside the exons, and bases an
+ * edit removes, keep the uploaded byte. Anchor bases outside the VEP feature
+ * span are rewritten too: VEP never tests them, so they must not refuse the
+ * allele either. `batch` is a one-variant batch
+ * (variant index 0) over `bytes` (REF then ALT) and the scalar fields. */
+typedef struct duckvep_transcript_allele_view {
+    duckvep_variant_batch_t batch;
+    uint16_t chrom_id;
+    uint16_t mate_chrom_id;
+    uint32_t pos1;
+    uint32_t end1;
+    uint32_t mate_pos1;
+    uint32_t ref_offset;
+    uint32_t alt_offset;
+    uint16_t ref_length;
+    uint16_t alt_length;
+    uint8_t  variant_kind;
+    uint8_t  sv_type;
+    uint8_t  copy_change;
+} duckvep_transcript_allele_view_t;
+
+/* Builds `view` over caller-owned `bytes` (`bytes_cap` at least REF plus ALT
+ * length). Returns 1 when at least one REF byte differs from the uploaded
+ * allele, 0 when the uploaded batch already is the transcript reference or
+ * the rule does not apply (no RNA edit, structural or unspecified ALT). */
+int duckvep_project_transcript_alleles(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    const duckvep_sequence_pool_t    *sequences,
+    size_t                            tx_idx,
+    const duckvep_variant_batch_t    *variants,
+    size_t                            variant_idx,
+    uint8_t                          *bytes,
+    size_t                            bytes_cap,
+    duckvep_transcript_allele_view_t *view);
 /* Edited spliced cDNA length, and the unedited length (sum of exon lengths,
  * Ensembl Transcript::length). Both are 0 for an invalid transcript. */
 uint32_t duckvep_project_transcript_cdna_length(

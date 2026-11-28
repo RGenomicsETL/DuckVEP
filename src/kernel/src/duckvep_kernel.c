@@ -1079,6 +1079,7 @@ static void workspace_delta_scratch_free(duckvep_delta_scratch_t *s) {
     duckvep_budget_free(s->alt_cds);
     duckvep_budget_free(s->ref_peptide);
     duckvep_budget_free(s->alt_peptide);
+    duckvep_budget_free(s->transcript_alleles);
     memset(s, 0, sizeof *s);
 }
 
@@ -1108,6 +1109,7 @@ static duckvep_status_t workspace_delta_scratch_open(
     s->alt_cds_cap = max_alt_cds;
     s->ref_peptide_cap = max_cds / 3u + 1u; /* NUL room for full-CDS peptide. */
     s->alt_peptide_cap = max_alt_cds / 3u + 1u;
+    s->transcript_alleles_cap = 2u * (size_t)UINT16_MAX;
     mnv_span = max_cds < (size_t)UINT16_MAX ? max_cds : (size_t)UINT16_MAX;
     s->edits_cap = (mnv_span + 1u) / 2u; /* worst-case alternating MNV islands. */
 
@@ -1124,8 +1126,12 @@ static duckvep_status_t workspace_delta_scratch_open(
     s->alt_cds = (uint8_t *)duckvep_budget_calloc(DUCKVEP_OWNER_WORKSPACE, s->alt_cds_cap, sizeof *s->alt_cds);
     s->ref_peptide = (uint8_t *)duckvep_budget_calloc(DUCKVEP_OWNER_WORKSPACE, s->ref_peptide_cap, sizeof *s->ref_peptide);
     s->alt_peptide = (uint8_t *)duckvep_budget_calloc(DUCKVEP_OWNER_WORKSPACE, s->alt_peptide_cap, sizeof *s->alt_peptide);
+    s->transcript_alleles = (uint8_t *)duckvep_budget_calloc(
+        DUCKVEP_OWNER_WORKSPACE, s->transcript_alleles_cap,
+        sizeof *s->transcript_alleles);
     if (s->edits == NULL || s->alt_cds == NULL ||
-        s->ref_peptide == NULL || s->alt_peptide == NULL) {
+        s->ref_peptide == NULL || s->alt_peptide == NULL ||
+        s->transcript_alleles == NULL) {
         workspace_delta_scratch_free(s);
         return fail(error, DUCKVEP_ERR_INTERNAL, DVW_WS_SCRATCH_OOM,
                     "workspace delta scratch alloc failed");
@@ -2174,11 +2180,25 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
         (ectx.pre_bits & DUCKVEP_PRE(DUCKVEP_PRE_CDS)) &&
         !feature_mapping_blocks_peptide) {
         const duckvep_sequence_pool_t *seq = c->model->has_seq ? &c->model->seq : NULL;
+        const duckvep_variant_batch_t *delta_variants = c->variants;
+        uint32_t delta_variant_idx = variant_idx;
+        duckvep_transcript_allele_view_t transcript_alleles;
         cds_delta_attempted = 1;
         duckvep_sequence_delta_route_t route = DUCKVEP_DELTA_ROUTE_DIRECT;
+        /* The edited transcript is the coding reference of an RNA-edited
+         * transcript; see duckvep_project_transcript_alleles. */
+        if (seq != NULL && c->delta_scratch != NULL &&
+            duckvep_project_transcript_alleles(
+                tx, &c->model->exons, seq, (size_t)tx_idx, c->variants,
+                variant_idx, c->delta_scratch->transcript_alleles,
+                c->delta_scratch->transcript_alleles_cap,
+                &transcript_alleles)) {
+            delta_variants = &transcript_alleles.batch;
+            delta_variant_idx = 0u;
+        }
         if (c->observer != NULL) {
             duckvep_sequence_delta_fill_for_annotation_observed(
-                kind, tx, &c->model->exons, seq, c->variants, variant_idx,
+                kind, tx, &c->model->exons, seq, delta_variants, delta_variant_idx,
                 (size_t)tx_idx, pos, tx->strand[tx_idx], c->delta_scratch,
                 event, ectx.region, projection_exon_hint,
                 c->projected,
@@ -2190,7 +2210,7 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
             }
         } else {
             duckvep_sequence_delta_fill_for_annotation_trace(
-                kind, tx, &c->model->exons, seq, c->variants, variant_idx,
+                kind, tx, &c->model->exons, seq, delta_variants, delta_variant_idx,
                 (size_t)tx_idx, pos, tx->strand[tx_idx], c->delta_scratch,
                 event, ectx.region, projection_exon_hint,
                 c->delta_route_stats != NULL ? &route : NULL, &delta);

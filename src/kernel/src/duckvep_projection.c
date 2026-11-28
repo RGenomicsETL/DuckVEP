@@ -5,6 +5,7 @@
 #include "duckvep_projection.h"
 #include "duckvep_model_internal.h"
 #include "duckvep_compat.h"
+#include "duckvep_dna.h"
 
 #include <string.h>
 
@@ -1422,5 +1423,117 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
     if (crossed > 1u || (crossed == 0u) != (edited_span == span)) return 0;
     *ref_out = sequences->edited_cdna_bytes + offset + (low - 1u);
     *ref_length_out = (uint16_t)edited_span;
+    return 1;
+}
+
+int duckvep_project_transcript_alleles(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    const duckvep_sequence_pool_t    *sequences,
+    size_t                            tx_idx,
+    const duckvep_variant_batch_t    *variants,
+    size_t                            variant_idx,
+    uint8_t                          *bytes,
+    size_t                            bytes_cap,
+    duckvep_transcript_allele_view_t *view) {
+    const uint8_t *edited;
+    uint64_t ref_off, alt_off, offset;
+    uint32_t length, pos1;
+    uint16_t ref_len, alt_len, i;
+    uint8_t kind;
+    int changed = 0;
+    int reverse;
+
+    if (view == NULL) return 0;
+    memset(view, 0, sizeof *view);
+    if (transcripts == NULL || exons == NULL || sequences == NULL ||
+        variants == NULL || bytes == NULL ||
+        tx_idx >= transcripts->transcript_count || transcripts->flags == NULL ||
+        !(transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT) ||
+        !duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF) ||
+        sequences->edited_cdna_bytes == NULL ||
+        sequences->edited_cdna_offset == NULL ||
+        sequences->edited_cdna_length == NULL ||
+        tx_idx >= sequences->transcript_count ||
+        variant_idx >= variants->count || variants->variant_kind == NULL ||
+        variants->allele_bytes == NULL)
+        return 0;
+    kind = variants->variant_kind[variant_idx];
+    if (kind != (uint8_t)DUCKVEP_KIND_SNV && kind != (uint8_t)DUCKVEP_KIND_INS &&
+        kind != (uint8_t)DUCKVEP_KIND_DEL && kind != (uint8_t)DUCKVEP_KIND_INDEL &&
+        kind != (uint8_t)DUCKVEP_KIND_MNV)
+        return 0;
+    ref_off = variants->ref_offset[variant_idx];
+    alt_off = variants->alt_offset[variant_idx];
+    ref_len = variants->ref_length[variant_idx];
+    alt_len = variants->alt_length[variant_idx];
+    pos1 = variants->pos1[variant_idx];
+    length = sequences->edited_cdna_length[tx_idx];
+    offset = sequences->edited_cdna_offset[tx_idx];
+    if (ref_len == 0u || pos1 == 0u ||
+        (uint64_t)pos1 + ref_len - 1u > UINT32_MAX ||
+        ref_off > variants->allele_bytes_len ||
+        ref_len > variants->allele_bytes_len - ref_off ||
+        alt_off > variants->allele_bytes_len ||
+        alt_len > variants->allele_bytes_len - alt_off ||
+        (size_t)ref_len + alt_len > bytes_cap ||
+        length == 0u || offset > sequences->edited_cdna_bytes_len ||
+        length > sequences->edited_cdna_bytes_len - offset)
+        return 0;
+    edited = sequences->edited_cdna_bytes + offset;
+    reverse = transcripts->strand[tx_idx] < 0;
+    memcpy(bytes, variants->allele_bytes + ref_off, ref_len);
+    memcpy(bytes + ref_len, variants->allele_bytes + alt_off, alt_len);
+    for (i = 0u; i < ref_len; i++) {
+        uint32_t cdna;
+        char base, uploaded;
+
+        if (!duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                pos1 + i, &cdna, NULL) ||
+            cdna == 0u || cdna > length)
+            continue;
+        base = duckvep_dna_normalize((char)edited[cdna - 1u], 0);
+        uploaded = duckvep_dna_normalize((char)bytes[i], 0);
+        if (base == '\0' || uploaded == '\0') continue;
+        if (reverse) base = duckvep_dna_complement(base);
+        if (base == uploaded) continue;
+        bytes[i] = (uint8_t)base;
+        changed = 1;
+    }
+    if (!changed) return 0;
+
+    view->chrom_id = variants->chrom_id[variant_idx];
+    view->pos1 = pos1;
+    view->end1 = variants->end1[variant_idx];
+    view->mate_chrom_id = variants->mate_chrom_id != NULL
+        ? variants->mate_chrom_id[variant_idx] : 0u;
+    view->mate_pos1 = variants->mate_pos1 != NULL
+        ? variants->mate_pos1[variant_idx] : 0u;
+    view->ref_offset = 0u;
+    view->ref_length = ref_len;
+    view->alt_offset = ref_len;
+    view->alt_length = alt_len;
+    view->variant_kind = kind;
+    view->sv_type = variants->sv_type != NULL ? variants->sv_type[variant_idx] : 0u;
+    view->copy_change = variants->copy_change != NULL
+        ? variants->copy_change[variant_idx] : 0u;
+    view->batch.chrom_id = &view->chrom_id;
+    view->batch.pos1 = &view->pos1;
+    view->batch.end1 = &view->end1;
+    view->batch.mate_chrom_id = variants->mate_chrom_id != NULL
+        ? &view->mate_chrom_id : NULL;
+    view->batch.mate_pos1 = variants->mate_pos1 != NULL ? &view->mate_pos1 : NULL;
+    view->batch.ref_offset = &view->ref_offset;
+    view->batch.ref_length = &view->ref_length;
+    view->batch.alt_offset = &view->alt_offset;
+    view->batch.alt_length = &view->alt_length;
+    view->batch.allele_bytes = bytes;
+    view->batch.allele_bytes_len = (size_t)ref_len + alt_len;
+    view->batch.variant_kind = &view->variant_kind;
+    view->batch.sv_type = variants->sv_type != NULL ? &view->sv_type : NULL;
+    view->batch.copy_change = variants->copy_change != NULL
+        ? &view->copy_change : NULL;
+    view->batch.count = 1u;
     return 1;
 }

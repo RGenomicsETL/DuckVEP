@@ -53,7 +53,8 @@ typedef enum duckvep_compat_flag {
      * --use_transcript_ref: TranscriptVariation::_get_ref_allele reads the
      * reference allele from the edited spliced_seq, so a substitution prints
      * the edited base and a deletion 3-prime shifts the edited bases
-     * against the genome. */
+     * against the genome. VariationFeatureOverlap::new applies the uploaded
+     * ALT to that allele, so it is the coding reference too. */
     DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF = UINT32_C(1) << 10,
     /* _get_hgvs_peptides 3-prime shifts an in-frame peptide deletion
      * (_check_peptides_post_var) before the start_lost override replaces its

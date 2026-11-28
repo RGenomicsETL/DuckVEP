@@ -122,6 +122,8 @@ typedef struct duckvep_delta_scratch {
     size_t                    ref_peptide_cap;
     uint8_t                  *alt_peptide;
     size_t                    alt_peptide_cap;
+    uint8_t                  *transcript_alleles; /* REF+ALT of a transcript allele view */
+    size_t                    transcript_alleles_cap;
 } duckvep_delta_scratch_t;
 
 typedef enum duckvep_cds_edit_status {
