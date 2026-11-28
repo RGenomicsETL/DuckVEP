@@ -89,6 +89,7 @@ struct duckvep_model {
     size_t                     max_interval_features_per_chrom;
     size_t                     max_cds_len;
     int                        has_seq;
+    int                        has_unedited_spliced_seq;
 };
 
 static DUCKVEP_NOINLINE duckvep_status_t model_prepare_derived_layout(
@@ -741,6 +742,15 @@ duckvep_status_t duckvep_model_open(
     m->max_transcripts_per_chrom = max_chrom_run;
     m->max_interval_features_per_chrom = max_feature_chrom_run;
     m->max_cds_len = max_cds_len;
+    if (transcripts->flags != NULL) {
+        size_t t;
+        for (t = 0u; t < transcripts->transcript_count; t++) {
+            if (transcripts->flags[t] & DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) {
+                m->has_unedited_spliced_seq = 1;
+                break;
+            }
+        }
+    }
     if (interval_features != NULL)
         m->interval_features = *interval_features;
     if (seq != NULL) {
@@ -1080,6 +1090,9 @@ static void workspace_delta_scratch_free(duckvep_delta_scratch_t *s) {
     duckvep_budget_free(s->ref_peptide);
     duckvep_budget_free(s->alt_peptide);
     duckvep_budget_free(s->transcript_alleles);
+    duckvep_budget_free(s->transcript_cds);
+    duckvep_budget_free(s->transcript_cds_offset);
+    duckvep_budget_free(s->transcript_cds_length);
     memset(s, 0, sizeof *s);
 }
 
@@ -1135,6 +1148,23 @@ static duckvep_status_t workspace_delta_scratch_open(
         workspace_delta_scratch_free(s);
         return fail(error, DUCKVEP_ERR_INTERNAL, DVW_WS_SCRATCH_OOM,
                     "workspace delta scratch alloc failed");
+    }
+    if (model->has_unedited_spliced_seq) {
+        s->transcript_cds_count = model->transcripts.transcript_count;
+        s->transcript_cds = (uint8_t *)duckvep_budget_calloc(
+            DUCKVEP_OWNER_WORKSPACE, max_cds, sizeof *s->transcript_cds);
+        s->transcript_cds_offset = (uint64_t *)duckvep_budget_calloc(
+            DUCKVEP_OWNER_WORKSPACE, s->transcript_cds_count,
+            sizeof *s->transcript_cds_offset);
+        s->transcript_cds_length = (uint32_t *)duckvep_budget_calloc(
+            DUCKVEP_OWNER_WORKSPACE, s->transcript_cds_count,
+            sizeof *s->transcript_cds_length);
+        if (s->transcript_cds == NULL || s->transcript_cds_offset == NULL ||
+            s->transcript_cds_length == NULL) {
+            workspace_delta_scratch_free(s);
+            return fail(error, DUCKVEP_ERR_INTERNAL, DVW_WS_SCRATCH_OOM,
+                        "workspace delta scratch alloc failed");
+        }
     }
     (void)bytes;
     return DUCKVEP_OK;
@@ -1822,6 +1852,7 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
     uint16_t projection_exon_rank = UINT16_MAX;
     uint32_t projection_exon_hint = UINT32_MAX;
     int cds_delta_attempted = 0;
+    int transcript_cds_view = 0;
     int feature_endpoints_map_to_cdna;
     int feature_has_internal_cdna_gap;
     int feature_mapping_blocks_peptide;
@@ -2183,18 +2214,32 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
         const duckvep_variant_batch_t *delta_variants = c->variants;
         uint32_t delta_variant_idx = variant_idx;
         duckvep_transcript_allele_view_t transcript_alleles;
+        duckvep_sequence_pool_t transcript_cds_pool;
         cds_delta_attempted = 1;
         duckvep_sequence_delta_route_t route = DUCKVEP_DELTA_ROUTE_DIRECT;
         /* The edited transcript is the coding reference of an RNA-edited
-         * transcript; see duckvep_project_transcript_alleles. */
-        if (seq != NULL && c->delta_scratch != NULL &&
-            duckvep_project_transcript_alleles(
-                tx, &c->model->exons, seq, (size_t)tx_idx, c->variants,
-                variant_idx, c->delta_scratch->transcript_alleles,
-                c->delta_scratch->transcript_alleles_cap,
-                &transcript_alleles)) {
-            delta_variants = &transcript_alleles.batch;
-            delta_variant_idx = 0u;
+         * transcript; see duckvep_project_transcript_alleles and
+         * duckvep_project_transcript_cds. */
+        if (seq != NULL && c->delta_scratch != NULL) {
+            duckvep_delta_scratch_t *ds = c->delta_scratch;
+            int alleles_changed = duckvep_project_transcript_alleles(
+                tx, &c->model->exons, seq, (size_t)tx_idx, event, c->variants,
+                variant_idx, ds->transcript_alleles,
+                ds->transcript_alleles_cap, &transcript_alleles);
+            if (transcript_alleles.batch.count == 1u &&
+                ds->transcript_cds != NULL &&
+                (size_t)tx_idx < ds->transcript_cds_count) {
+                transcript_cds_view = duckvep_project_transcript_cds(
+                    tx, &c->model->exons, seq, (size_t)tx_idx,
+                    event, &transcript_alleles, ds->transcript_cds,
+                    c->model->max_cds_len, ds->transcript_cds_offset,
+                    ds->transcript_cds_length, &transcript_cds_pool);
+                if (transcript_cds_view) seq = &transcript_cds_pool;
+            }
+            if (alleles_changed || transcript_cds_view) {
+                delta_variants = &transcript_alleles.batch;
+                delta_variant_idx = 0u;
+            }
         }
         if (c->observer != NULL) {
             duckvep_sequence_delta_fill_for_annotation_observed(
@@ -2214,6 +2259,10 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
                 (size_t)tx_idx, pos, tx->strand[tx_idx], c->delta_scratch,
                 event, ectx.region, projection_exon_hint,
                 c->delta_route_stats != NULL ? &route : NULL, &delta);
+        }
+        if (transcript_cds_view) {
+            c->delta_scratch->transcript_cds_offset[tx_idx] = 0u;
+            c->delta_scratch->transcript_cds_length[tx_idx] = 0u;
         }
         if (c->delta_route_stats != NULL) {
             if (route == DUCKVEP_DELTA_ROUTE_SIMPLE_INDEL) {
@@ -2328,6 +2377,13 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
                     event, projection_exon_hint, &transcript_edit);
         }
         memset(&facts, 0, sizeof facts);
+        /* A transcript CDS view replaces reference codons for consequences
+         * only; HGVSp rebuilds its coding facts from the stored CDS. */
+        if (transcript_cds_view) {
+            cds_delta_attempted = 0;
+            coding_context_status =
+                DUCKVEP_VARIANT_CODING_CONTEXT_UNSUPPORTED_KIND;
+        }
         facts.event = event;
         facts.transcript_edit =
             transcript_edit_status == DUCKVEP_TRANSCRIPT_EDIT_OK

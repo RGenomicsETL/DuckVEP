@@ -82,12 +82,16 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
  * allele with the edited spliced_seq and applies the uploaded ALT to it
  * (TranscriptVariation::_get_ref_allele, VariationFeatureOverlap::new), so
  * coding consequences never test the uploaded REF against an RNA-edited base.
- * Every REF byte whose genomic base maps one-to-one onto an edited cDNA base
- * takes that base, genome oriented; bases outside the exons, and bases an
- * edit removes, keep the uploaded byte. Anchor bases outside the VEP feature
- * span are rewritten too: VEP never tests them, so they must not refuse the
- * allele either. `batch` is a one-variant batch
- * (variant index 0) over `bytes` (REF then ALT) and the scalar fields. */
+ * Every REF byte whose genomic base maps one-to-one onto a cDNA base takes
+ * that base, genome oriented; bases outside the exons, and bases an edit
+ * removes, keep the uploaded byte. Bases inside the `event` feature span
+ * read VEP's spliced_seq (the feature reference allele); anchor bases
+ * outside it read the edited cDNA, the sequence the stored CDS is cut from,
+ * so they match the codon context. When spliced_seq is the unedited cDNA the
+ * feature bases can differ from the stored CDS, and
+ * duckvep_project_transcript_cds supplies the matching reference CDS.
+ * `batch` is a one-variant batch (variant index 0) over `bytes` (REF then
+ * ALT) and the scalar fields. */
 typedef struct duckvep_transcript_allele_view {
     duckvep_variant_batch_t batch;
     uint16_t chrom_id;
@@ -105,19 +109,44 @@ typedef struct duckvep_transcript_allele_view {
 } duckvep_transcript_allele_view_t;
 
 /* Builds `view` over caller-owned `bytes` (`bytes_cap` at least REF plus ALT
- * length). Returns 1 when at least one REF byte differs from the uploaded
- * allele, 0 when the uploaded batch already is the transcript reference or
- * the rule does not apply (no RNA edit, structural or unspecified ALT). */
+ * length) when the rule applies, leaving `view->batch.count` 1; otherwise
+ * the count is 0 (no RNA edit, structural or unspecified ALT). Returns 1
+ * when at least one REF byte differs from the uploaded allele. */
 int duckvep_project_transcript_alleles(
     const duckvep_transcript_model_t *transcripts,
     const duckvep_exon_model_t       *exons,
     const duckvep_sequence_pool_t    *sequences,
     size_t                            tx_idx,
+    const duckvep_event_t            *event,
     const duckvep_variant_batch_t    *variants,
     size_t                            variant_idx,
     uint8_t                          *bytes,
     size_t                            bytes_cap,
     duckvep_transcript_allele_view_t *view);
+/* VEP builds the reference codon of an RNA-edited transcript from
+ * translateable_seq with the feature span replaced by the reference feature
+ * allele (TranscriptVariationAllele::codon, VEP 116 lines 870-874), and the
+ * alternate CDS from translateable_seq and the uploaded ALT
+ * (_get_alternate_cds). With an unedited spliced_seq that reference codon is
+ * not the stored CDS. This writes `pool_out`, a copy of `sequences` whose CDS
+ * of transcript `tx_idx` is the stored CDS with every coding base of the
+ * view's REF inside the event feature span replaced (an insertion has none), into `cds` (`cds_cap` bytes). `cds_offset` and
+ * `cds_length` are writable [transcript_count] arrays holding zero; entry
+ * `tx_idx` is set and must be reset to zero after use. The derived
+ * first-stop cache is dropped. Returns 1 when the CDS changed, 0 otherwise
+ * (`pool_out` is then untouched). */
+int duckvep_project_transcript_cds(
+    const duckvep_transcript_model_t       *transcripts,
+    const duckvep_exon_model_t             *exons,
+    const duckvep_sequence_pool_t          *sequences,
+    size_t                                  tx_idx,
+    const duckvep_event_t                  *event,
+    const duckvep_transcript_allele_view_t *view,
+    uint8_t                                *cds,
+    size_t                                  cds_cap,
+    uint64_t                               *cds_offset,
+    uint32_t                               *cds_length,
+    duckvep_sequence_pool_t                *pool_out);
 /* Edited spliced cDNA length, and the unedited length (sum of exon lengths,
  * Ensembl Transcript::length). Both are 0 for an invalid transcript. */
 uint32_t duckvep_project_transcript_cdna_length(

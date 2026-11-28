@@ -486,6 +486,34 @@ The behavior is the `DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF` entry of the
 [compatibility policy](src/kernel/src/duckvep_compat.h). Without it the reference
 allele is the genomic one.
 
+### The reference allele of an RNA-edited transcript without a cached spliced_seq
+
+**Classification: VEP 116 defect, reproduced genome-wide against the VEP 116 RefSeq
+cache; mechanism traced in the installed VEP 116.0 source.**
+
+Sixteen RNA-edited RefSeq transcripts of the VEP 116 cache carry an `_rna_edit`
+attribute and an edited `translateable_seq`, but no serialised `spliced_seq`.
+`Transcript::spliced_seq` (`Transcript.pm` lines 823–880) then rebuilds the
+exon sequence, unedited because the cached transcript has `edits_enabled` unset, and `TranscriptVariation::_get_ref_allele`
+(`TranscriptVariation.pm` lines 441–470) reads the feature reference allele from it
+at the edited `cdna_start`. Downstream of a deletion or insertion edit the allele is
+the raw base next to the variant. `TranscriptVariationAllele::codon` (lines 870–874)
+substitutes that allele into the edited `translateable_seq`, so the reference codon
+is neither the genomic nor the edited one. NM_002537.3 has a 1 bp deletion at raw
+cDNA 330:
+
+| Record | Transcript | VEP consequence | VEP HGVSc | VEP HGVSp | Edited-CDS reading |
+| --- | --- | --- | --- | --- | --- |
+| `15:64691512 A>G` | `NM_002537.3` | `missense_variant` | `c.99A>C` | `p.Glu33Asp` | `synonymous_variant`, `c.99T>C` |
+| `15:64691503 G>A` | `NM_002537.3` | `missense_variant` | `c.108A>T` | `p.Gln36His` | `synonymous_variant`, `c.108C>T` |
+
+The model builder sets `DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ` on these
+transcripts. The behavior is the `DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ`
+entry of the [compatibility policy](src/kernel/src/duckvep_compat.h). Without it the
+feature reference allele is read from the edited cDNA. HGVSp frameshift and
+extension descriptions, which VEP builds from the cached edited peptide, still
+differ on these transcripts.
+
 ### The protein range of a start-lost in-frame deletion
 
 **Classification: VEP 116 output convention, reproduced on chromosome 18 against the

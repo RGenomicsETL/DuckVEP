@@ -1362,6 +1362,45 @@ int32_t duckvep_project_hgvs_misalignment(
     return offset >= INT32_MIN && offset <= INT32_MAX ? (int32_t)offset : 0;
 }
 
+/* A transcript sequence indexed by edited cDNA positions. With `vep_spliced`
+ * it is the one TranscriptVariation::_get_ref_allele reads: the edited cDNA,
+ * or the unedited cDNA when VEP's spliced_seq is unedited
+ * (DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ). Without it, the edited cDNA
+ * the stored CDS is cut from. */
+static int project_spliced_seq(const duckvep_transcript_model_t *transcripts,
+                               const duckvep_sequence_pool_t *sequences,
+                               size_t tx_idx,
+                               int vep_spliced,
+                               const uint8_t **bytes_out,
+                               uint32_t *length_out) {
+    const uint8_t *bytes = sequences->edited_cdna_bytes;
+    size_t bytes_len = sequences->edited_cdna_bytes_len;
+    const uint64_t *offsets = sequences->edited_cdna_offset;
+    const uint32_t *lengths = sequences->edited_cdna_length;
+    uint64_t offset;
+    uint32_t length;
+
+    if (vep_spliced &&
+        (transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) &&
+        duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ)) {
+        bytes = sequences->cdna_bytes;
+        bytes_len = sequences->cdna_bytes_len;
+        offsets = sequences->cdna_offset;
+        lengths = sequences->cdna_length;
+    }
+    if (bytes == NULL || offsets == NULL || lengths == NULL ||
+        tx_idx >= sequences->transcript_count)
+        return 0;
+    length = lengths[tx_idx];
+    offset = offsets[tx_idx];
+    if (length == 0u || offset > bytes_len || length > bytes_len - offset)
+        return 0;
+    *bytes_out = bytes + offset;
+    *length_out = length;
+    return 1;
+}
+
 int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts,
                                    const duckvep_exon_model_t *exons,
                                    const duckvep_sequence_pool_t *sequences,
@@ -1372,7 +1411,8 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
                                    uint16_t *ref_length_out) {
     uint32_t first_cdna, last_cdna, first_exon, last_exon, low, high;
     uint32_t raw_low, raw_high, length;
-    uint64_t offset, span, edited_span;
+    uint64_t span, edited_span;
+    const uint8_t *spliced;
     size_t i, crossed = 0u;
 
     if (ref_out == NULL || ref_length_out == NULL) return 0;
@@ -1383,18 +1423,11 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
         !(transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT) ||
         !duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
             DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF) ||
-        sequences->edited_cdna_bytes == NULL ||
-        sequences->edited_cdna_offset == NULL ||
-        sequences->edited_cdna_length == NULL ||
-        tx_idx >= sequences->transcript_count ||
-        feature_start1 == 0u || feature_start1 > feature_end1)
+        feature_start1 == 0u || feature_start1 > feature_end1 ||
+        !project_spliced_seq(transcripts, sequences, tx_idx, 1, &spliced, &length))
         return 0;
     span = (uint64_t)feature_end1 - feature_start1 + 1u;
-    length = sequences->edited_cdna_length[tx_idx];
-    offset = sequences->edited_cdna_offset[tx_idx];
-    if (length == 0u || offset > sequences->edited_cdna_bytes_len ||
-        length > sequences->edited_cdna_bytes_len - offset ||
-        !duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+    if (!duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
             feature_start1, &first_cdna, &first_exon) ||
         !duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
             feature_end1, &last_cdna, &last_exon) ||
@@ -1421,7 +1454,7 @@ int duckvep_project_transcript_ref(const duckvep_transcript_model_t *transcripts
         }
     }
     if (crossed > 1u || (crossed == 0u) != (edited_span == span)) return 0;
-    *ref_out = sequences->edited_cdna_bytes + offset + (low - 1u);
+    *ref_out = spliced + (low - 1u);
     *ref_length_out = (uint16_t)edited_span;
     return 1;
 }
@@ -1431,14 +1464,15 @@ int duckvep_project_transcript_alleles(
     const duckvep_exon_model_t       *exons,
     const duckvep_sequence_pool_t    *sequences,
     size_t                            tx_idx,
+    const duckvep_event_t            *event,
     const duckvep_variant_batch_t    *variants,
     size_t                            variant_idx,
     uint8_t                          *bytes,
     size_t                            bytes_cap,
     duckvep_transcript_allele_view_t *view) {
-    const uint8_t *edited;
-    uint64_t ref_off, alt_off, offset;
-    uint32_t length, pos1;
+    const uint8_t *spliced, *edited;
+    uint64_t ref_off, alt_off;
+    uint32_t length, edited_length, pos1;
     uint16_t ref_len, alt_len, i;
     uint8_t kind;
     int changed = 0;
@@ -1452,10 +1486,8 @@ int duckvep_project_transcript_alleles(
         !(transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT) ||
         !duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
             DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF) ||
-        sequences->edited_cdna_bytes == NULL ||
-        sequences->edited_cdna_offset == NULL ||
-        sequences->edited_cdna_length == NULL ||
-        tx_idx >= sequences->transcript_count ||
+        !project_spliced_seq(transcripts, sequences, tx_idx, 1, &spliced, &length) ||
+        !project_spliced_seq(transcripts, sequences, tx_idx, 0, &edited, &edited_length) ||
         variant_idx >= variants->count || variants->variant_kind == NULL ||
         variants->allele_bytes == NULL)
         return 0;
@@ -1469,19 +1501,14 @@ int duckvep_project_transcript_alleles(
     ref_len = variants->ref_length[variant_idx];
     alt_len = variants->alt_length[variant_idx];
     pos1 = variants->pos1[variant_idx];
-    length = sequences->edited_cdna_length[tx_idx];
-    offset = sequences->edited_cdna_offset[tx_idx];
     if (ref_len == 0u || pos1 == 0u ||
         (uint64_t)pos1 + ref_len - 1u > UINT32_MAX ||
         ref_off > variants->allele_bytes_len ||
         ref_len > variants->allele_bytes_len - ref_off ||
         alt_off > variants->allele_bytes_len ||
         alt_len > variants->allele_bytes_len - alt_off ||
-        (size_t)ref_len + alt_len > bytes_cap ||
-        length == 0u || offset > sequences->edited_cdna_bytes_len ||
-        length > sequences->edited_cdna_bytes_len - offset)
+        (size_t)ref_len + alt_len > bytes_cap)
         return 0;
-    edited = sequences->edited_cdna_bytes + offset;
     reverse = transcripts->strand[tx_idx] < 0;
     memcpy(bytes, variants->allele_bytes + ref_off, ref_len);
     memcpy(bytes + ref_len, variants->allele_bytes + alt_off, alt_len);
@@ -1489,11 +1516,16 @@ int duckvep_project_transcript_alleles(
         uint32_t cdna;
         char base, uploaded;
 
+        uint32_t genomic = pos1 + i;
+        int feature = event != NULL && !event->interbase &&
+            genomic >= event->feature_start1 && genomic <= event->feature_end1;
+
         if (!duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
-                pos1 + i, &cdna, NULL) ||
-            cdna == 0u || cdna > length)
+                genomic, &cdna, NULL) ||
+            cdna == 0u || cdna > (feature ? length : edited_length))
             continue;
-        base = duckvep_dna_normalize((char)edited[cdna - 1u], 0);
+        base = duckvep_dna_normalize(
+            (char)(feature ? spliced : edited)[cdna - 1u], 0);
         uploaded = duckvep_dna_normalize((char)bytes[i], 0);
         if (base == '\0' || uploaded == '\0') continue;
         if (reverse) base = duckvep_dna_complement(base);
@@ -1501,7 +1533,6 @@ int duckvep_project_transcript_alleles(
         bytes[i] = (uint8_t)base;
         changed = 1;
     }
-    if (!changed) return 0;
 
     view->chrom_id = variants->chrom_id[variant_idx];
     view->pos1 = pos1;
@@ -1535,5 +1566,77 @@ int duckvep_project_transcript_alleles(
     view->batch.copy_change = variants->copy_change != NULL
         ? &view->copy_change : NULL;
     view->batch.count = 1u;
+    return changed;
+}
+
+int duckvep_project_transcript_cds(
+    const duckvep_transcript_model_t       *transcripts,
+    const duckvep_exon_model_t             *exons,
+    const duckvep_sequence_pool_t          *sequences,
+    size_t                                  tx_idx,
+    const duckvep_event_t                  *event,
+    const duckvep_transcript_allele_view_t *view,
+    uint8_t                                *cds,
+    size_t                                  cds_cap,
+    uint64_t                               *cds_offset,
+    uint32_t                               *cds_length,
+    duckvep_sequence_pool_t                *pool_out) {
+    const uint8_t *stored;
+    uint64_t offset;
+    uint32_t length;
+    uint16_t i;
+    int changed = 0;
+    int reverse;
+
+    if (transcripts == NULL || exons == NULL || sequences == NULL ||
+        event == NULL || event->interbase ||
+        event->feature_start1 == 0u || event->feature_start1 > event->feature_end1 ||
+        view == NULL || cds == NULL || cds_offset == NULL ||
+        cds_length == NULL || pool_out == NULL ||
+        tx_idx >= transcripts->transcript_count ||
+        !(transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) ||
+        !duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ) ||
+        view->batch.count != 1u || view->batch.allele_bytes == NULL ||
+        sequences->cds_bytes == NULL || sequences->cds_offset == NULL ||
+        sequences->cds_length == NULL || tx_idx >= sequences->transcript_count)
+        return 0;
+    offset = sequences->cds_offset[tx_idx];
+    length = sequences->cds_length[tx_idx];
+    if (length == 0u || length > cds_cap ||
+        offset > sequences->cds_bytes_len ||
+        length > sequences->cds_bytes_len - offset ||
+        (size_t)view->ref_length > view->batch.allele_bytes_len)
+        return 0;
+    stored = sequences->cds_bytes + offset;
+    reverse = transcripts->strand[tx_idx] < 0;
+    memcpy(cds, stored, length);
+    for (i = 0u; i < view->ref_length; i++) {
+        duckvep_coding_projection_t coding;
+        uint32_t genomic = view->pos1 + i;
+        char base;
+
+        if (genomic < event->feature_start1 || genomic > event->feature_end1 ||
+            !duckvep_project_coding_base(transcripts, exons, tx_idx,
+                genomic, &coding) ||
+            coding.cds_pos == 0u || coding.cds_pos > length)
+            continue;
+        base = duckvep_dna_normalize((char)view->batch.allele_bytes[i], 0);
+        if (base == '\0') continue;
+        if (reverse) base = duckvep_dna_complement(base);
+        if (duckvep_dna_normalize((char)cds[coding.cds_pos - 1u], 0) == base)
+            continue;
+        cds[coding.cds_pos - 1u] = (uint8_t)base;
+        changed = 1;
+    }
+    if (!changed) return 0;
+    *pool_out = *sequences;
+    cds_offset[tx_idx] = 0u;
+    cds_length[tx_idx] = length;
+    pool_out->cds_bytes = cds;
+    pool_out->cds_bytes_len = length;
+    pool_out->cds_offset = cds_offset;
+    pool_out->cds_length = cds_length;
+    pool_out->first_stop_position1 = NULL;
     return 1;
 }

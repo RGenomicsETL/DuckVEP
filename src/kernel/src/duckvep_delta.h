@@ -124,6 +124,12 @@ typedef struct duckvep_delta_scratch {
     size_t                    alt_peptide_cap;
     uint8_t                  *transcript_alleles; /* REF+ALT of a transcript allele view */
     size_t                    transcript_alleles_cap;
+    /* Reference CDS of a transcript CDS view (alt_cds_cap bytes) and its
+     * [transcript_count] offset/length arrays, allocated on first use. */
+    uint8_t                  *transcript_cds;
+    uint64_t                 *transcript_cds_offset;
+    uint32_t                 *transcript_cds_length;
+    size_t                    transcript_cds_count;
 } duckvep_delta_scratch_t;
 
 typedef enum duckvep_cds_edit_status {
