@@ -1545,6 +1545,8 @@ int duckvep_project_transcript_alleles(
         uploaded = duckvep_dna_normalize((char)bytes[i], 0);
         if (base == '\0' || uploaded == '\0') continue;
         if (reverse) base = duckvep_dna_complement(base);
+        if (feature && i < 512u)
+            view->spliced_mask[i / 64u] |= UINT64_C(1) << (i % 64u);
         if (base == uploaded) continue;
         bytes[i] = (uint8_t)base;
         changed = 1;
@@ -1632,7 +1634,8 @@ int duckvep_project_transcript_cds(
         uint32_t genomic = view->pos1 + i;
         char base;
 
-        if (genomic < event->feature_start1 || genomic > event->feature_end1 ||
+        if (i >= 512u ||
+            !(view->spliced_mask[i / 64u] & (UINT64_C(1) << (i % 64u))) ||
             !duckvep_project_coding_base(transcripts, exons, tx_idx,
                 genomic, &coding) ||
             coding.cds_pos == 0u || coding.cds_pos > length)
