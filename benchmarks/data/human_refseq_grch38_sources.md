@@ -9,7 +9,7 @@
 The cache `info.txt` names its sources: `GCF_000001405.40-RS_2025_08` annotation,
 `GCF_000001405.40_GRCh38.p14_knownrefseq_alns.bam` alignments, and assembly
 GRCh38.p14. The model receipt records the SHA-256 of the manifest of region files
-(relative path and SHA-256, one per line, sorted by path) and the SHA-256 of the
+(relative path, tab, SHA-256, one line per `<digits>-<digits>.gz` region file, sorted by path) and the SHA-256 of the
 FASTA.
 
 ## Build
@@ -52,6 +52,10 @@ transcripts that VEP 116 keeps for `--refseq`:
 | The stable identifier matches `^[A-Z]{2}_\d+` | `filter_transcript`, lines 236-247 |
 | On `MT`, the stable identifier matches `^\d{4}$\|^(rna-)?[A-Z0-9]{3,}$` | `filter_transcript`, lines 236-247 |
 | The display xref label matches `^[A-Z]{2}_\d+\|^\d{4}$` | `filter_transcript`, lines 236-247 |
+
+The model builder (`duckvep_ensembl_transcripts_sql`) then drops transcripts of biotype
+`artifact` and transcripts with the `readthrough_tra` attribute, as VEP does
+(`AnnotationSource/Database/Transcript.pm`, lines 266-270).
 
 The reader returns a transcript stored in several windows once, keyed by region,
 database identifier and source cache.
