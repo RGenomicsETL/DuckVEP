@@ -1,0 +1,38 @@
+# name: test/sql/duckvep_rna_edit_span.test
+# description: A deletion across a lengthening RNA edit replaces the mapped edited CDS range
+# group: [duckvep]
+
+require duckvep
+
+# cDNA 7 (genomic 31) is replaced from A by AGGG, so the edited CDS is
+# CTG GCC AGG GAA GCC TAA. A deletion of genomic 31-32 maps to CDS 7..11:
+# TranscriptVariationAllele::_get_alternate_cds replaces those five edited
+# bases with the empty ALT, a frameshift, although the uploaded deletion has
+# two bases (genome-wide witness NM_015068.3, replacement A to AA at cDNA
+# 1436: 7:94664504 GCCGGCGGGA>G, VEP frameshift_variant p.Pro317AsnfsTer7).
+
+statement ok
+CREATE TABLE regions AS SELECT 0::UINTEGER seq_region, 60::UBIGINT sequence_length, 'edge'::VARCHAR seq_region_name;
+
+statement ok
+CREATE TABLE rtx AS SELECT 0::UINTEGER transcript_index, 0::UINTEGER seq_region, 25::UBIGINT transcript_start, 45::UBIGINT transcript_end, 1::TINYINT strand, 0::UINTEGER gene_index, 259::UBIGINT transcript_flags, 25::UBIGINT cds_start, 39::UBIGINT cds_end, 'CTGGCCAGGGAAGCCTAA'::BLOB cds_sequence, 1::UTINYINT codon_table, ''::BLOB pre_cds_sequence, 'ACGTAC'::BLOB post_cds_sequence, 'CTGGCCAAAGCCTAAACGTAC'::BLOB cdna_sequence, 1::UBIGINT rna_cds_cdna_start, 15::UBIGINT rna_cds_cdna_end, 1::UTINYINT rna_codon_table;
+
+statement ok
+CREATE TABLE rex AS SELECT 0::UINTEGER transcript_index, 25::UBIGINT exon_start, 45::UBIGINT exon_end, 1::UBIGINT exon_cdna_start, 21::UBIGINT exon_cdna_end, 0::TINYINT phase, -1::TINYINT end_phase;
+
+statement ok
+CREATE TABLE red AS SELECT 0::UINTEGER transcript_index, 7::UINTEGER cdna_start, 7::UINTEGER cdna_end, 'A'::VARCHAR expected_substrate, 'AGGG'::VARCHAR alternate_sequence, 'replacement'::VARCHAR operation_kind, 'Ensembl116:_rna_edit'::VARCHAR programme_name, 'transcript_attrib:SeqEdit'::VARCHAR evidence_name, 0::UTINYINT boundary_overrides;
+
+query I
+SELECT loaded FROM duckvep_model_load('rep', 'SELECT * FROM regions', 'SELECT * FROM rtx', 'SELECT * FROM rex', reference_fasta := '__WORKING_DIRECTORY__/test/data/duckvep/mapper_edges.fa', rna_edit_query := 'SELECT * FROM red');
+----
+1
+
+statement ok
+CREATE TABLE rev AS SELECT i::UBIGINT event_index, 0::UINTEGER seq_region, p::UBIGINT AS position, r AS reference, a AS alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1, 30, 'CAA', 'C'), (3, 30, 'CAAAG', 'C')) s(i, p, r, a);
+
+query ITT
+SELECT event_index, consequence, duckvep_status FROM query(duckvep_annotate_sql('rev', 'rep', struct_pack(rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
+----
+1	frameshift_variant	supported
+3	frameshift_variant	supported

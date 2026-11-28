@@ -1761,7 +1761,16 @@ duckvep_compat_vep_outer_cds_edit_build(
     mapped_cds_length = last_cds - first_cds + 1u;
     feature_span = (uint64_t)event->feature_end1 -
                    (uint64_t)event->feature_start1 + 1u;
-    if (feature_span <= (uint64_t)mapped_cds_length ||
+    /* An RNA edit adding cDNA bases inside a one-exon span (a replacement
+     * or insertion edit) is the same mapper shape with a longer CDS range:
+     * VEP replaces the edited CDS range between the mapped endpoints. Spans
+     * that also cross an intron or reach the stop codon stay unresolved. */
+    if (feature_span == (uint64_t)mapped_cds_length ||
+        (feature_span < (uint64_t)mapped_cds_length &&
+         (transcripts->flags == NULL ||
+          !(transcripts->flags[tx_idx] & DUCKVEP_TX_RNA_EDIT) ||
+          first.exon_idx != last.exon_idx ||
+          (uint64_t)last_cds + 3u > (uint64_t)cds_length)) ||
         (uint64_t)last_cds > (uint64_t)cds_length) {
         return DUCKVEP_CDS_EDIT_NON_CONTIGUOUS;
     }
