@@ -55,6 +55,8 @@ rate <- function(mode, threads) pub$variants_per_second[pub$output_mode == mode 
 
 # DuckVEP
 
+<img src="r/Rduckvep/man/figures/logo.svg" align="right" height="139" alt="DuckVEP hex sticker" />
+
 [![Extension CI](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/MainDistributionPipeline.yml/badge.svg)](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/MainDistributionPipeline.yml)
 [![Site](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/pages.yml/badge.svg)](https://rgenomicsetl.github.io/DuckVEP/)
 
@@ -73,7 +75,7 @@ make configure release test_release
 duckdb -unsigned -c "LOAD 'build/release/duckvep.duckdb_extension'"
 ```
 
-`LOAD` registers functions and nothing else: it downloads nothing and creates no tables. Transcript models come from Ensembl data you supply, or from a snapshot you saved earlier. Prebuilt Ensembl GRCh38 and GRCh37 models are published in the [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset on Hugging Face; download one, or attach it in place with `httpfs` as `hf://datasets/RgenomicsETL/duckvep-models/...`. The extension links its own htslib (for indexed FASTA) and cgranges. From R, [Rduckvep](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) builds the same sources offline and adds connection, model and haplotype helpers.
+`LOAD` registers functions and nothing else: it downloads nothing and creates no tables. Transcript models are built from a VEP cache directory or an Ensembl core database you supply, or come from a snapshot you saved earlier. Prebuilt Ensembl GRCh38 and GRCh37 models are published in the [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset on Hugging Face; download one, or attach it in place with `httpfs` as `hf://datasets/RgenomicsETL/duckvep-models/...`. The extension links its own htslib (for indexed FASTA) and cgranges. From R, [Rduckvep](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) builds the same sources offline and adds connection, model and haplotype helpers.
 
 An experimental host targets DuckDB 2.0.0's version-locked C API v2 ([docs/v2-host.md](docs/v2-host.md)). The stable-v1 host remains the default and also runs on DuckDB 2.0.0.
 
@@ -98,7 +100,7 @@ A download link without a revision follows the dataset's `main` branch. Record t
 
 ## Try it
 
-A model is loaded from three relations: regions, transcripts (with CDS and flanking sequence) and exons. In practice they come from an Ensembl core database through `query(duckvep_ensembl_regions_sql(...))` and `query(duckvep_ensembl_transcripts_sql(...))`; here a [one-transcript fixture](test/data/duckvep/readme.sql) stands in:
+A model is loaded from three relations: regions, transcripts (with CDS and flanking sequence) and exons. In practice they come from a VEP cache directory through [`duckvep_vep_cache_transcripts`](docs/functions.md#duckvep_vep_cache_transcripts), or from an Ensembl core database, and in both cases through `query(duckvep_ensembl_regions_sql(...))` and `query(duckvep_ensembl_transcripts_sql(...))`; here a [one-transcript fixture](test/data/duckvep/readme.sql) stands in:
 
 ```{sql model, eval=TRUE}
 SELECT loaded FROM duckvep_model_load('demo',

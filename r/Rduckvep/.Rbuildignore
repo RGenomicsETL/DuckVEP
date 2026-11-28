@@ -3,3 +3,4 @@
 ^docs$
 ^bootstrap\.R$
 ^cran-comments\.md$
+^man/figures/logo\.R$
