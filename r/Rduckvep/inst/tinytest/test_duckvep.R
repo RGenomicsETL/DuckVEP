@@ -562,8 +562,8 @@ local({
       "WHERE transcript_stable_id = 'ENST_R_TEST'"
     )
   )
-  expect_true(is.na(ensembl_rna_edit$cds_sequence))
-  expect_identical(ensembl_rna_edit$sequence_withheld_reason, "rna_edit")
+  expect_identical(ensembl_rna_edit$cds_sequence, "ATGAATAA")
+  expect_true(is.na(ensembl_rna_edit$sequence_withheld_reason))
 
   dbExecute(
     con,
