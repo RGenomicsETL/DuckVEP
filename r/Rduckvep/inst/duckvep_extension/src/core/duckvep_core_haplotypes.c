@@ -1587,7 +1587,8 @@ duckvep_hap_state_t *duckvep_hap_open(const duckvep_hap_config_t *config, char *
     const duckvep_owned_model_t *m = s->bind.model;
     if (s->bind.hgvs && !duckvep_reference_reader_init(&s->reference, m,
             s->reference.bases, s->reference.capacity, error, error_size)) goto failed;
-    if (duckvep_haplotype_stream_init(&s->stream, &m->transcripts, &m->exons, &m->sequences,
+    if (duckvep_haplotype_stream_init(&s->stream, &m->haplotype_transcripts, &m->exons,
+            &m->haplotype_sequences,
         &s->buffers) != DUCKVEP_HAPLOTYPE_STREAM_OK) {
         duckvep_sql_set_error(error, error_size, "duckvep_haplotypes: invalid native model/workspace"); goto failed;
     }
@@ -1664,7 +1665,8 @@ static int hap_reset(duckvep_hap_state_t *s, char *error, size_t error_size) {
     s->have_call = 0;
     s->last_tx = 0u;
     memset(&s->row, 0, sizeof(s->row));
-    if (duckvep_haplotype_stream_init(&s->stream, &m->transcripts, &m->exons, &m->sequences,
+    if (duckvep_haplotype_stream_init(&s->stream, &m->haplotype_transcripts, &m->exons,
+            &m->haplotype_sequences,
             &s->buffers) != DUCKVEP_HAPLOTYPE_STREAM_OK) {
         duckvep_sql_set_error(error, error_size, "duckvep_haplotypes: invalid native model/workspace");
         return 0;

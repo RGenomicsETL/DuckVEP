@@ -20,6 +20,7 @@
 #include "duckvep_compat.h"
 #include "duckvep_codon.h"
 #include "duckvep_delta.h"
+#include "duckvep_dna.h"
 #include "duckvep_effect.h"
 #include "duckvep_event.h"
 #include "duckvep_projection.h"
@@ -34,6 +35,9 @@
 
 #define DUCKVEP_STRINGIFY_INNER(value) #value
 #define DUCKVEP_STRINGIFY(value) DUCKVEP_STRINGIFY_INNER(value)
+/* Longest multi-base substitution whose edited-transcript reference allele
+ * feeds splice differing regions; longer ones keep the genomic allele. */
+#define DUCKVEP_SPLICE_EDITED_REF_MAX 64u
 
 #if defined(__GNUC__) || defined(__clang__)
 #define DUCKVEP_NOINLINE __attribute__((noinline))
@@ -217,27 +221,16 @@ static int model_genomic_to_cdna(
     uint32_t                         *cdna_pos,
     size_t                           *exon_idx) {
 
-    size_t offset = (size_t)transcripts->exon_offset[tx_idx];
-    size_t count = (size_t)transcripts->exon_count[tx_idx];
-    size_t i;
+    uint32_t exon = 0u;
 
     if (cdna_pos == NULL || exons->cdna_start1 == NULL ||
         exons->cdna_end1 == NULL) return 0;
-    for (i = offset; i < offset + count; i++) {
-        uint32_t position;
-
-        if (genomic_pos < exons->start1[i] || genomic_pos > exons->end1[i]) continue;
-        position = transcripts->strand[tx_idx] > 0
-            ? exons->cdna_start1[i] + genomic_pos - exons->start1[i]
-            : exons->cdna_start1[i] + exons->end1[i] - genomic_pos;
-        if (position < exons->cdna_start1[i] || position > exons->cdna_end1[i]) {
-            return 0;
-        }
-        *cdna_pos = position;
-        if (exon_idx != NULL) *exon_idx = i;
-        return 1;
+    if (!duckvep_project_genomic_to_cdna(transcripts, exons, tx_idx,
+                                         genomic_pos, cdna_pos, &exon)) {
+        return 0;
     }
-    return 0;
+    if (exon_idx != NULL) *exon_idx = (size_t)exon;
+    return 1;
 }
 
 /* A stored sequence byte is valid when, ignoring case, it is A, C, G, T or N. The flank and CDS pools are the bulk
@@ -678,9 +671,8 @@ duckvep_status_t duckvep_model_open(
                 }
                 expected_pre_len = (uint64_t)coding_start_cdna - 1u;
                 expected_post_len =
-                    (uint64_t)exons->cdna_end1[
-                        (size_t)transcripts->exon_offset[t] +
-                        (size_t)transcripts->exon_count[t] - 1u] -
+                    (uint64_t)duckvep_project_transcript_cdna_length(
+                        transcripts, exons, t) -
                     (uint64_t)coding_end_cdna;
                 if ((seq->flanks_complete != 0u &&
                      (pre_len != expected_pre_len ||
@@ -1497,14 +1489,9 @@ static void insertion_apply_region_boundaries(
      * within_cdna, even though its generic exon predicate still requires both
      * flanks to share an exon. This combination enables feature_elongation plus
      * non_coding_transcript_variant at an internal exon entrance. */
-    {
-        uint32_t cdna;
-        if (duckvep_project_genomic_to_cdna(
-                transcripts, exons, tx_idx, left1, &cdna, NULL) ||
-            duckvep_project_genomic_to_cdna(
-                transcripts, exons, tx_idx, right1, &cdna, NULL)) {
-            region->within_cdna = 1u;
-        }
+    if (duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, left1) ||
+        duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, right1)) {
+        region->within_cdna = 1u;
     }
 
     if (cds_start == 0u && region->overlaps_exon &&
@@ -1971,6 +1958,26 @@ static DUCKVEP_HOT_ALIGN int annotate_pair(
         insertion_apply_region_boundaries(
             tx, &c->model->exons, (size_t)tx_idx, event,
             sorted_span, sorted_rank, &region);
+        /* BaseVariationFeatureOverlapAllele::_get_differing_regions compares
+         * the reference allele's variation_feature_seq, which
+         * --use_transcript_ref reads from the edited transcript. */
+        uint8_t edited_ref[DUCKVEP_SPLICE_EDITED_REF_MAX];
+        const uint8_t *transcript_ref = NULL;
+        uint16_t transcript_ref_length = 0u;
+        if (c->model->has_seq && feature_ref_length > 1u &&
+            feature_ref_length == feature_alt_length &&
+            feature_ref_length <= DUCKVEP_SPLICE_EDITED_REF_MAX &&
+            duckvep_project_transcript_ref(
+                tx, &c->model->exons, &c->model->seq, (size_t)tx_idx,
+                event->feature_start1, event->feature_end1,
+                &transcript_ref, &transcript_ref_length) &&
+            transcript_ref_length == feature_ref_length) {
+            for (uint16_t b = 0u; b < transcript_ref_length; b++)
+                edited_ref[b] = fwd ? transcript_ref[b]
+                    : (uint8_t)duckvep_dna_complement(
+                          (char)transcript_ref[transcript_ref_length - 1u - b]);
+            feature_ref = edited_ref;
+        }
         duckvep_splice_state_t splice = sorted_span
             ? duckvep_splice_classify_differing_regions_sorted_with_windows(
                 tx, &c->model->exons, (size_t)tx_idx,

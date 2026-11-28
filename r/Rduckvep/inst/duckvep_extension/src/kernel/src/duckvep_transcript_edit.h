@@ -42,7 +42,9 @@ typedef enum duckvep_transcript_edit_status {
  * signed HGVS offset: +N follows that exon base in transcript direction and
  * -N precedes it.  VEP resolves an exactly equidistant intronic base toward
  * the lower-genomic exon on '+' and the higher-genomic exon on '-'; the
- * projector reproduces that strand-dependent tie rule.
+ * projector reproduces that strand-dependent tie rule.  An exonic base that
+ * an RNA edit removed has exonic == 0 and intron_offset == 0, with its
+ * unedited (raw) exon cDNA position as cdna_anchor1.
  */
 typedef struct duckvep_transcript_coordinate {
     uint32_t genomic_pos1;
@@ -88,6 +90,11 @@ typedef struct duckvep_transcript_edit {
     uint16_t ref_length;
     uint16_t alt_length;
     int8_t transcript_strand;
+    /* Edited-transcript bases of the genomic event span, transcript
+     * oriented, when VEP reads the reference allele from the edited
+     * transcript (--use_transcript_ref); NULL uses `ref`. */
+    const uint8_t *transcript_ref;
+    uint16_t transcript_ref_length;
     duckvep_edit_set_t cds_edits;
     uint8_t cds_status; /* duckvep_cds_edit_status_t; meaningful when cds_built */
     uint8_t cds_built;  /* zero until the optional CDS extension is attached */
@@ -196,6 +203,24 @@ duckvep_project_transcript_coordinate(
     const duckvep_exon_model_t       *exons,
     size_t                            tx_idx,
     uint32_t                          genomic_pos1,
+    duckvep_transcript_coordinate_t  *out);
+
+/* Transcript coordinate printed by TranscriptVariationAllele::hgvs_transcript
+ * through _get_cDNA_position. On a transcript with length-changing RNA edits
+ * under DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS, Ensembl walks the
+ * unedited exons (Exon::cdna_start ignores edits) from the genomic base moved
+ * `misalignment` bases downstream in transcript direction
+ * (duckvep_project_hgvs_misalignment); the result is on the raw exon axis.
+ * Without that policy the coordinate is on the edited axis and a base that an
+ * edit removed has none. Any other transcript returns
+ * duckvep_project_transcript_coordinate(). */
+DUCKVEP_INTERNAL_API duckvep_transcript_edit_status_t
+duckvep_project_hgvs_transcript_coordinate(
+    const duckvep_transcript_model_t *transcripts,
+    const duckvep_exon_model_t       *exons,
+    size_t                            tx_idx,
+    uint32_t                          genomic_pos1,
+    int32_t                           misalignment,
     duckvep_transcript_coordinate_t  *out);
 
 /* Build the shared transcript edit for one small allele.  `cds_scratch` is

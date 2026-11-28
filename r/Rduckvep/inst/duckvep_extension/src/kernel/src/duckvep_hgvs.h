@@ -92,6 +92,15 @@ typedef struct duckvep_hgvs_dna_fact {
     const uint8_t *alt;
     uint16_t ref_length;
     uint16_t alt_length;
+    /* Forward-strand alleles the notation spells when they differ from the
+     * placed edit; NULL spells `ref` and `alt` rotated by the shift. */
+    const uint8_t *spelled_ref;
+    const uint8_t *spelled_alt;
+    uint16_t spelled_ref_length;
+    uint16_t spelled_alt_length;
+    /* Nonzero when spelled_ref is transcript oriented (the edited-transcript
+     * reference allele) rather than forward strand. */
+    uint8_t spelled_ref_transcript_oriented;
     int32_t shift_offset;
     int8_t transcript_strand;
     uint8_t numbering; /* duckvep_hgvs_numbering_t */
@@ -329,7 +338,8 @@ duckvep_hgvs_protein_coordinates_defined(
  *
  * This is the composition point that makes c./n. placement and protein
  * mutation consume one VEP-shifted edit. It does not left-align, minimize, or
- * reinterpret the uploaded allele. */
+ * reinterpret the uploaded allele. `profile` selects whether the inserted
+ * bases follow the shift or VEP 116's reverse-strand rotation count. */
 DUCKVEP_INTERNAL_API duckvep_hgvs_status_t
 duckvep_hgvs_shifted_cds_edit_build(
     const duckvep_transcript_model_t       *transcripts,
@@ -338,6 +348,7 @@ duckvep_hgvs_shifted_cds_edit_build(
     const duckvep_hgvs_reference_window_t  *reference,
     const duckvep_transcript_edit_t        *edit,
     const duckvep_hgvs_dna_fact_t          *fact,
+    duckvep_compat_profile_t                profile,
     uint8_t                                *allele_scratch,
     size_t                                  allele_scratch_cap,
     size_t                                 *required_out,

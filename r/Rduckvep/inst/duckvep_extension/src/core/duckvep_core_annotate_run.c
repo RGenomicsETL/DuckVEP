@@ -1383,6 +1383,22 @@ duckvep_scalar_hgvs_store_protein(duckvep_scalar_state_t *state,
 
 /* Build and render one transcript row while the consequence-pass facts still
  * borrow the worker scratch. */
+/* HGVS numbering follows Ensembl's transcript mapper. A declared RNA programme
+ * is mapped through the kernel edit relation (substitutions keep every
+ * coordinate; length changes enter cdna_edit_*). An edited transcript without
+ * a declared programme, or with a length change the relation cannot carry,
+ * has no coordinate authority here. */
+static int
+duckvep_scalar_hgvs_rna_edits_displace(const duckvep_owned_model_t *model,
+	uint32_t tx_idx)
+{
+	if (model->transcripts.flags == NULL ||
+	    !(model->transcripts.flags[tx_idx] & DUCKVEP_TX_RNA_EDIT))
+		return 0;
+	return model->rna_presence == NULL || model->rna_presence[tx_idx] != 2u ||
+	    duckvep_core_model_rna_edits_unmapped(model, tx_idx);
+}
+
 static int
 duckvep_scalar_build_hgvs_pair(duckvep_scalar_state_t *state,
 	const duckvep_variant_batch_t *batch, size_t variant,
@@ -1446,6 +1462,11 @@ duckvep_scalar_build_hgvs_pair(duckvep_scalar_state_t *state,
 		duckvep_sql_set_error(error, error_size,
 		    "duckvep_annotate: successful pair facts omit transcript edit");
 		return 0;
+	}
+	if (duckvep_scalar_hgvs_rna_edits_displace(model, tx_idx)) {
+		duckvep_scalar_hgvs_set_transcript_failure(model, event, tx_idx,
+		    DUCKVEP_HGVS_ADAPTER_MISSING_SEQUENCE, hgvs_result);
+		return 1;
 	}
 	hgvs_status = duckvep_hgvs_dna_pair_build(&model->transcripts, &model->exons,
 	    &model->sequences, batch, facts, shift_reference, lookup_reference,

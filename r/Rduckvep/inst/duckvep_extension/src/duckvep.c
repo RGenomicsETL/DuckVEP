@@ -4,6 +4,7 @@
 #include "duckvep_registration.h"
 #include "duckvep_sql.h"
 #include "core/duckvep_core_phase.h"
+#include "duckvep_vep_cache.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,6 +71,7 @@ DUCKDB_EXTENSION_ENTRYPOINT(duckdb_connection connection,
         return duckvep_registration_error(&registration, message);
     }
     return duckvep_register_revcomp(connection) &&
+           duckvep_register_vep_cache(connection) &&
            register_duckvep_functions(connection, *access->get_database(info)) &&
            register_duckvep_sql_kernels(&registration) &&
            register_duckvep_sql_functions(&registration) &&

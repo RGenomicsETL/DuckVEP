@@ -148,7 +148,9 @@ static const char *const transcripts_sql[] = {
 		"bool_or(aty.code = 'readthrough_tra') AS readthrough_transcript, ",
 		"bool_or(aty.code = 'upstream_ATG') AS upstream_atg, ",
 		"bool_or(aty.code = '_rna_edit') AS rna_edit, "
-		"bool_or(aty.code IN ('_transl_start', '_transl_end')) AS rna_boundary_override ",
+		"bool_or(aty.code IN ('_transl_start', '_transl_end')) AS rna_boundary_override, ",
+		"try_cast(max(CAST(ta.value AS VARCHAR)) FILTER (WHERE aty.code = '_transl_start') AS BIGINT) AS rna_transl_start, ",
+		"try_cast(max(CAST(ta.value AS VARCHAR)) FILTER (WHERE aty.code = '_transl_end') AS BIGINT) AS rna_transl_end ",
 		"FROM query_table(core_schema || '.transcript_attrib') ta ",
 		"JOIN query_table(core_schema || '.attrib_type') aty USING (attrib_type_id) ",
 		"JOIN source_transcripts t ON t.source_transcript_id = ta.transcript_id ",
@@ -204,7 +206,7 @@ static const char *const transcripts_sql[] = {
 		"tl.start_exon_id, tl.end_exon_id, tl.seq_start, tl.seq_end, ",
 		"ta.mane_select_refseq, ta.mane_plus_clinical_refseq, ",
 		"ta.mane_select_refseq_count, ta.mane_plus_clinical_refseq_count, "
-		"ta.rna_boundary_override, ",
+		"ta.rna_boundary_override, ta.rna_transl_start, ta.rna_transl_end, ",
 		"tla.peptide_edits, tla.max_protein_position, ",
 		"CAST((CASE WHEN tl.translation_id IS NOT NULL THEN 1 ELSE 0 END) + ",
 		"(CASE WHEN t.transcript_biotype = 'protein_coding' THEN 2 ELSE 0 END) + ",
@@ -223,11 +225,11 @@ static const char *const transcripts_sql[] = {
 		"(CASE WHEN coalesce(ta.ccds, false) THEN 16384 ELSE 0 END) + ",
 		"(CASE WHEN coalesce(ta.readthrough_transcript, false) THEN 32768 ELSE 0 END) + ",
 		"(CASE WHEN coalesce(ta.upstream_atg, false) THEN 65536 ELSE 0 END) + ",
-		"(CASE WHEN coalesce(tla.initial_methionine, false) THEN 131072 ELSE 0 END) AS UBIGINT) AS transcript_flags, "
-		"nullif(concat_ws(',', ",
-		"CASE WHEN coalesce(ta.rna_edit, false) THEN 'rna_edit' END, ",
+		"(CASE WHEN coalesce(tla.initial_methionine, false) THEN 131072 ELSE 0 END) + ",
+		"(CASE WHEN coalesce(ta.rna_edit, false) AND left(t.transcript_stable_id, 3) IN ('NM_', 'XM_') ",
+		"THEN 262144 ELSE 0 END) AS UBIGINT) AS transcript_flags, "
 		"CASE WHEN coalesce(tla.invalid_peptide_edit, false) ",
-		"THEN 'unsupported_translation_edit' END), '') AS attribute_withheld_reason ",
+		"THEN 'unsupported_translation_edit' END AS attribute_withheld_reason ",
 		"FROM transcripts t LEFT JOIN translations tl USING (source_transcript_id) ",
 		"LEFT JOIN transcript_attributes ta USING (source_transcript_id) ",
 		"LEFT JOIN translation_attributes tla USING (source_transcript_id)",
@@ -311,8 +313,40 @@ static const char *const transcripts_sql[] = {
 		"end_phase := CAST(end_phase AS TINYINT), source_exon_id := source_exon_id, ",
 		"exon_stable_id := exon_stable_id) ORDER BY rank) AS exons ",
 		"FROM exons_with_cdna GROUP BY source_transcript_id",
+		"), rna_edit_rows AS MATERIALIZED (",
+		"SELECT ta.transcript_id AS source_transcript_id, CAST(cl.cdna_length AS BIGINT) AS cdna_length, ",
+		"try_cast(regexp_extract(trim(CAST(ta.value AS VARCHAR)), ",
+		"'^([0-9]+)[[:space:]]+([0-9]+)([[:space:]]+([^[:space:]]+))?$', 1) AS BIGINT) AS edit_start, ",
+		"try_cast(regexp_extract(trim(CAST(ta.value AS VARCHAR)), ",
+		"'^([0-9]+)[[:space:]]+([0-9]+)([[:space:]]+([^[:space:]]+))?$', 2) AS BIGINT) AS edit_end, ",
+		"regexp_extract(trim(CAST(ta.value AS VARCHAR)), ",
+		"'^([0-9]+)[[:space:]]+([0-9]+)([[:space:]]+([^[:space:]]+))?$', 4) AS edit_alt ",
+		"FROM query_table(core_schema || '.transcript_attrib') ta ",
+		"JOIN query_table(core_schema || '.attrib_type') aty USING (attrib_type_id) ",
+		"JOIN transcript_cdna_lengths cl ON cl.source_transcript_id = ta.transcript_id ",
+		"WHERE aty.code = '_rna_edit'",
+		/* Bases appended after the last exon base never enter the genome-to-cDNA
+		 * map. An edit inside the exons is applied to the compatibility sequences;
+		 * a length-changing one splits its exon into map segments, which needs its
+		 * substrate inside one exon (Ensembl TranscriptMapper). */
+		"), rna_edit_shapes AS MATERIALIZED (",
+		"SELECT r.source_transcript_id, bool_and(coalesce(r.edit_start >= 1 ",
+		"AND r.edit_end + 1 >= r.edit_start AND (r.edit_start = r.cdna_length + 1 ",
+		"AND r.edit_end = r.cdna_length OR r.edit_end <= r.cdna_length AND (",
+		"r.edit_end < r.edit_start OR r.edit_end - r.edit_start + 1 = length(r.edit_alt) ",
+		"OR EXISTS (SELECT 1 FROM exons_with_cdna e ",
+		"WHERE e.source_transcript_id = r.source_transcript_id ",
+		"AND e.exon_cdna_start <= r.edit_start AND r.edit_end <= e.exon_cdna_end))), false)) ",
+		"AS representable, coalesce(list(struct_pack(edit_start := r.edit_start, ",
+		"edit_end := r.edit_end, edit_alt := r.edit_alt) ORDER BY r.edit_start) ",
+		"FILTER (WHERE r.edit_start <= r.cdna_length), ",
+		"[]::STRUCT(edit_start BIGINT, edit_end BIGINT, edit_alt VARCHAR)[]) AS internal_edits ",
+		"FROM rna_edit_rows r GROUP BY r.source_transcript_id",
 		"), translation_geometry AS MATERIALIZED (",
-		"SELECT tf.*, sm.rank AS start_exon_rank, sm.exon_start AS start_exon_start, ",
+		"SELECT tf.* REPLACE (nullif(concat_ws(',', ",
+		"CASE WHEN NOT res.representable THEN 'rna_edit' END, ",
+		"tf.attribute_withheld_reason), '') AS attribute_withheld_reason), ",
+		"sm.rank AS start_exon_rank, sm.exon_start AS start_exon_start, ",
 		"sm.exon_end AS start_exon_end, sm.exon_cdna_start AS start_exon_cdna_start, ",
 		"sm.phase AS start_phase, em.end_phase AS end_phase, "
 		"em.rank AS end_exon_rank, em.exon_start AS end_exon_start, ",
@@ -338,7 +372,28 @@ static const char *const transcripts_sql[] = {
 		"FROM transcript_facts tf LEFT JOIN exons_with_cdna sm ",
 		"ON sm.source_transcript_id = tf.source_transcript_id AND sm.source_exon_id = tf.start_exon_id ",
 		"LEFT JOIN exons_with_cdna em ",
-		"ON em.source_transcript_id = tf.source_transcript_id AND em.source_exon_id = tf.end_exon_id",
+		"ON em.source_transcript_id = tf.source_transcript_id AND em.source_exon_id = tf.end_exon_id ",
+		"LEFT JOIN rna_edit_shapes res ON res.source_transcript_id = tf.source_transcript_id",
+		/* Edited cDNA axis: the raw cDNA with every RNA edit inside the exons
+		 * applied, and the coding bounds moved by the length changes before them.
+		 * A bound inside removed bases has no edited position. */
+		"), edited_geometry AS MATERIALIZED (",
+		"SELECT tg.source_transcript_id, coalesce(res.internal_edits, ",
+		"[]::STRUCT(edit_start BIGINT, edit_end BIGINT, edit_alt VARCHAR)[]) AS internal_edits, ",
+		"CAST(tg.cds_cdna_start AS BIGINT) + coalesce(list_sum(list_transform(list_filter(res.internal_edits, ",
+		"lambda x: x.edit_start <= tg.cds_cdna_start), lambda x: CAST(length(x.edit_alt) AS BIGINT) ",
+		"- CAST(x.edit_end + 1 - x.edit_start AS BIGINT))), 0) AS edited_cds_cdna_start, ",
+		"CAST(tg.cds_cdna_end AS BIGINT) + coalesce(list_sum(list_transform(list_filter(res.internal_edits, ",
+		"lambda x: x.edit_start <= tg.cds_cdna_end), lambda x: CAST(length(x.edit_alt) AS BIGINT) ",
+		"- CAST(x.edit_end + 1 - x.edit_start AS BIGINT))), 0) AS edited_cds_cdna_end, ",
+		"NOT coalesce(list_bool_or(list_transform(res.internal_edits, lambda x: ",
+		"CAST(tg.cds_cdna_start AS BIGINT) BETWEEN CAST(x.edit_start AS BIGINT) ",
+		"AND CAST(x.edit_end AS BIGINT) - CAST(length(x.edit_alt) AS BIGINT) ",
+		"OR CAST(tg.cds_cdna_end AS BIGINT) BETWEEN CAST(x.edit_start AS BIGINT) ",
+		"AND CAST(x.edit_end AS BIGINT) - CAST(length(x.edit_alt) AS BIGINT))), false) ",
+		"AS edited_bounds_mapped ",
+		"FROM translation_geometry tg ",
+		"LEFT JOIN rna_edit_shapes res ON res.source_transcript_id = tg.source_transcript_id",
 		"), reference_rows AS MATERIALIZED (",
 		"SELECT CAST(chrom AS VARCHAR) AS chrom, CAST(\"start\" AS BIGINT) AS start0, ",
 		"CAST(\"end\" AS BIGINT) AS end0, upper(CAST(seq AS VARCHAR)) AS seq ",
@@ -376,26 +431,42 @@ static const char *const transcripts_sql[] = {
 		"JOIN exon_sequences es USING (source_exon_id) ",
 		"GROUP BY e.source_transcript_id",
 		"), prepared AS MATERIALIZED (",
-		"SELECT tg.*, el.exons, coalesce(mm.mature_mirna_regions, ",
+		"SELECT tg.*, el.exons, eg.edited_cds_cdna_start, eg.edited_cds_cdna_end, eg.internal_edits, ",
+		"eg.edited_bounds_mapped, coalesce(mm.mature_mirna_regions, ",
 		"[]::STRUCT(cdna_start UBIGINT, cdna_end UBIGINT, ",
 		"mature_mirna_start UBIGINT, mature_mirna_end UBIGINT)[]) ",
 		"AS mature_mirna_regions, coalesce(tg.peptide_edits, ",
 		"[]::STRUCT(protein_position UINTEGER, alternate_amino_acid VARCHAR, edit_code VARCHAR)[]) ",
 		"AS peptide_edits, coalesce(tg.max_protein_position > ",
-		"CAST((tg.cds_cdna_end - tg.cds_cdna_start + 1 + greatest(tg.start_phase, 0)) // 3 ",
+		"CAST((eg.edited_cds_cdna_end - eg.edited_cds_cdna_start + 1 + greatest(tg.start_phase, 0)) // 3 ",
 		"AS UINTEGER), false) AS peptide_edit_range_invalid, ts.cdna_sequence, ",
-		"CASE WHEN tg.source_translation_id IS NULL OR tg.attribute_withheld_reason IS NOT NULL THEN NULL ",
+		"CASE WHEN tg.source_translation_id IS NULL OR tg.attribute_withheld_reason IS NOT NULL ",
+		"OR NOT eg.edited_bounds_mapped THEN NULL ",
 		"ELSE repeat('N', greatest(tg.start_phase, 0)) || ",
-		"substring(ts.cdna_sequence, CAST(tg.cds_cdna_start AS BIGINT), ",
-		"CAST(tg.cds_cdna_end - tg.cds_cdna_start + 1 AS BIGINT)) END AS raw_cds_sequence, ",
-		"CASE WHEN tg.source_translation_id IS NULL OR tg.attribute_withheld_reason IS NOT NULL THEN NULL ",
-		"ELSE substring(ts.cdna_sequence, 1, CAST(tg.cds_cdna_start - 1 AS BIGINT)) END AS raw_pre_cds_sequence, ",
-		"CASE WHEN tg.source_translation_id IS NULL OR tg.attribute_withheld_reason IS NOT NULL THEN NULL ",
-		"ELSE substring(ts.cdna_sequence, CAST(tg.cds_cdna_end + 1 AS BIGINT), ",
-		"CAST(length(ts.cdna_sequence) - tg.cds_cdna_end AS BIGINT)) END AS raw_post_cds_sequence ",
+		"substring(ts.edited_cdna_sequence, CAST(eg.edited_cds_cdna_start AS BIGINT), ",
+		"CAST(eg.edited_cds_cdna_end - eg.edited_cds_cdna_start + 1 AS BIGINT)) END AS raw_cds_sequence, ",
+		"CASE WHEN tg.source_translation_id IS NULL OR tg.attribute_withheld_reason IS NOT NULL ",
+		"OR NOT eg.edited_bounds_mapped THEN NULL ",
+		"ELSE substring(ts.edited_cdna_sequence, 1, CAST(eg.edited_cds_cdna_start - 1 AS BIGINT)) ",
+		"END AS raw_pre_cds_sequence, ",
+		"CASE WHEN tg.source_translation_id IS NULL OR tg.attribute_withheld_reason IS NOT NULL ",
+		"OR NOT eg.edited_bounds_mapped THEN NULL ",
+		"ELSE substring(ts.edited_cdna_sequence, CAST(eg.edited_cds_cdna_end + 1 AS BIGINT), ",
+		"CAST(length(ts.edited_cdna_sequence) - eg.edited_cds_cdna_end AS BIGINT)) END AS raw_post_cds_sequence ",
 		"FROM translation_geometry tg JOIN exon_lists el USING (source_transcript_id) ",
+		"JOIN edited_geometry eg USING (source_transcript_id) ",
 		"LEFT JOIN mature_mirna_lists mm USING (source_transcript_id) ",
-		"LEFT JOIN transcript_sequences ts USING (source_transcript_id)",
+		/* Edited cDNA: each internal edit in ascending raw start contributes the
+		 * raw run since the previous edit and its replacement bases. */
+		"LEFT JOIN (SELECT ts1.*, array_to_string(list_transform(range(1, len(ts1.ae) + 1), ",
+		"lambda i: substring(ts1.cdna_sequence, CASE WHEN i = 1 THEN 1 ELSE ts1.ae[i - 1].edit_end + 1 END, ",
+		"ts1.ae[i].edit_start - CASE WHEN i = 1 THEN 1 ELSE ts1.ae[i - 1].edit_end + 1 END) ",
+		"|| ts1.ae[i].edit_alt), '') || substring(ts1.cdna_sequence, ",
+		"CASE WHEN len(ts1.ae) = 0 THEN 1 ELSE ts1.ae[len(ts1.ae)].edit_end + 1 END) ",
+		"AS edited_cdna_sequence FROM (SELECT ts0.*, coalesce(eg0.internal_edits, ",
+		"[]::STRUCT(edit_start BIGINT, edit_end BIGINT, edit_alt VARCHAR)[]) AS ae ",
+		"FROM transcript_sequences ts0 LEFT JOIN edited_geometry eg0 USING (source_transcript_id)) ts1) ts ",
+		"USING (source_transcript_id)",
 		"), validation AS MATERIALIZED (",
 		"SELECT CASE ",
 		"WHEN (SELECT count(*) FROM eligible_transcripts) = 0 THEN ",
@@ -494,30 +565,42 @@ static const char *const transcripts_sql[] = {
 		"CASE WHEN p.source_translation_id IS NOT NULL AND p.cds_cdna_start > 0 "
 		"AND p.cds_cdna_end >= p.cds_cdna_start "
 		"AND p.cds_cdna_end <= length(p.cdna_sequence) "
-		"AND (p.cds_cdna_end - p.cds_cdna_start + 1) % 3 = 0 "
-		"AND p.start_phase IN (-1, 0) AND p.end_phase IN (-1, 0) "
+		"AND ((p.cds_cdna_end - p.cds_cdna_start + 1) % 3 = 0 OR (p.edited_bounds_mapped "
+		"AND (p.edited_cds_cdna_end - p.edited_cds_cdna_start + 1) % 3 = 0)) "
+		"AND p.start_phase IN (-1, 0) AND (p.end_phase IN (-1, 0) "
+		"OR p.edited_cds_cdna_end - p.edited_cds_cdna_start <> p.cds_cdna_end - p.cds_cdna_start) "
 		"AND (p.transcript_flags & 48) = 0 "
-		"AND NOT coalesce(p.rna_boundary_override, false) "
+		"AND (NOT coalesce(p.rna_boundary_override, false) OR (len(p.internal_edits) > 0 "
+		"AND coalesce(p.rna_transl_start, p.edited_cds_cdna_start) = p.edited_cds_cdna_start "
+		"AND coalesce(p.rna_transl_end, p.edited_cds_cdna_end) = p.edited_cds_cdna_end)) "
 		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.cds_cdna_start AS UBIGINT) END AS rna_cds_cdna_start, "
 		"CASE WHEN p.source_translation_id IS NOT NULL AND p.cds_cdna_start > 0 "
 		"AND p.cds_cdna_end >= p.cds_cdna_start "
 		"AND p.cds_cdna_end <= length(p.cdna_sequence) "
-		"AND (p.cds_cdna_end - p.cds_cdna_start + 1) % 3 = 0 "
-		"AND p.start_phase IN (-1, 0) AND p.end_phase IN (-1, 0) "
+		"AND ((p.cds_cdna_end - p.cds_cdna_start + 1) % 3 = 0 OR (p.edited_bounds_mapped "
+		"AND (p.edited_cds_cdna_end - p.edited_cds_cdna_start + 1) % 3 = 0)) "
+		"AND p.start_phase IN (-1, 0) AND (p.end_phase IN (-1, 0) "
+		"OR p.edited_cds_cdna_end - p.edited_cds_cdna_start <> p.cds_cdna_end - p.cds_cdna_start) "
 		"AND (p.transcript_flags & 48) = 0 "
-		"AND NOT coalesce(p.rna_boundary_override, false) "
+		"AND (NOT coalesce(p.rna_boundary_override, false) OR (len(p.internal_edits) > 0 "
+		"AND coalesce(p.rna_transl_start, p.edited_cds_cdna_start) = p.edited_cds_cdna_start "
+		"AND coalesce(p.rna_transl_end, p.edited_cds_cdna_end) = p.edited_cds_cdna_end)) "
 		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.cds_cdna_end AS UBIGINT) END AS rna_cds_cdna_end, "
 		"CASE WHEN p.source_translation_id IS NOT NULL AND p.cds_cdna_start > 0 "
 		"AND p.cds_cdna_end >= p.cds_cdna_start "
 		"AND p.cds_cdna_end <= length(p.cdna_sequence) "
-		"AND (p.cds_cdna_end - p.cds_cdna_start + 1) % 3 = 0 "
-		"AND p.start_phase IN (-1, 0) AND p.end_phase IN (-1, 0) "
+		"AND ((p.cds_cdna_end - p.cds_cdna_start + 1) % 3 = 0 OR (p.edited_bounds_mapped "
+		"AND (p.edited_cds_cdna_end - p.edited_cds_cdna_start + 1) % 3 = 0)) "
+		"AND p.start_phase IN (-1, 0) AND (p.end_phase IN (-1, 0) "
+		"OR p.edited_cds_cdna_end - p.edited_cds_cdna_start <> p.cds_cdna_end - p.cds_cdna_start) "
 		"AND (p.transcript_flags & 48) = 0 "
-		"AND NOT coalesce(p.rna_boundary_override, false) "
+		"AND (NOT coalesce(p.rna_boundary_override, false) OR (len(p.internal_edits) > 0 "
+		"AND coalesce(p.rna_transl_start, p.edited_cds_cdna_start) = p.edited_cds_cdna_start "
+		"AND coalesce(p.rna_transl_end, p.edited_cds_cdna_end) = p.edited_cds_cdna_end)) "
 		"AND p.codon_table IN (1, 2) "
 		"AND regexp_full_match(p.cdna_sequence, '[ACGTN]+') "
 		"THEN CAST(p.codon_table AS UTINYINT) END AS rna_codon_table, "
@@ -527,6 +610,8 @@ static const char *const transcripts_sql[] = {
 		"p.source_gene_id, p.gene_stable_id, p.gene_version, p.gene_biotype, ",
 		"p.source_translation_id, p.translation_stable_id, p.translation_version, ",
 		"coalesce(p.attribute_withheld_reason, ",
+		"CASE WHEN p.source_translation_id IS NOT NULL AND NOT p.edited_bounds_mapped ",
+		"THEN 'rna_edit' END, ",
 		"CASE WHEN p.peptide_edit_range_invalid THEN 'unsupported_translation_edit' END, ",
 		"CASE WHEN p.raw_cds_sequence IS NOT NULL AND ",
 		"(NOT regexp_full_match(p.raw_cds_sequence, '[ACGTN]+') ",

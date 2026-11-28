@@ -30,7 +30,35 @@ typedef enum duckvep_compat_flag {
     /* The delins/ins formatter tests reference /X$/ after three-letter
      * conversion and Xaa->Ter. No converted residue satisfies that guard,
      * so this path cannot append extTer; del/> stop loss is separate. */
-    DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION = UINT32_C(1) << 5
+    DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION = UINT32_C(1) << 5,
+    /* shift_feature_seqs rotates a shifted insertion `seq_length -
+     * shift_length` places on a reverse-strand transcript. A shift longer
+     * than the insertion makes that count negative, so hgvs_protein replays
+     * the inserted bases unrotated at the shifted position. */
+    DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED = UINT32_C(1) << 6,
+    /* On a transcript with an _rna_edit attribute, hgvs_transcript places
+     * and classifies the clipped, shifted edit and then overwrites both
+     * notation alleles with the row's whole feature alleles. */
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES = UINT32_C(1) << 7,
+    /* VariationEffect::within_cdna compares the edited mapper coordinate with
+     * Transcript::length, the unedited exon sum. On a transcript whose RNA
+     * edits lengthen it, its last genomic bases fail the bound. */
+    DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA = UINT32_C(1) << 8,
+    /* hgvs_transcript numbers a transcript with RNA edits by walking the
+     * unedited exons (Exon::cdna_start ignores edits) from the slice position
+     * moved by get_misalignment_offset, which counts only edits at or before
+     * the edited cdna_start and applies only to NM_/XM_ transcripts. */
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS = UINT32_C(1) << 9,
+    /* A BAM-edited cache (info.txt `bam`) makes VEP enable
+     * --use_transcript_ref: TranscriptVariation::_get_ref_allele reads the
+     * reference allele from the edited spliced_seq, so a substitution prints
+     * the edited base and a deletion 3-prime shifts the edited bases
+     * against the genome. */
+    DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF = UINT32_C(1) << 10,
+    /* _get_hgvs_peptides 3-prime shifts an in-frame peptide deletion
+     * (_check_peptides_post_var) before the start_lost override replaces its
+     * alternate with '?', so the printed range is the shifted one. */
+    DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT = UINT32_C(1) << 11
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -59,7 +87,13 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_HGVS_CDS_STANDARD_TABLE |
                        DUCKVEP_COMPAT_HGVS_NEGATIVE_SUBSTR |
                        DUCKVEP_COMPAT_HGVS_XAA_AS_TER |
-                       DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION);
+                       DUCKVEP_COMPAT_HGVS_THREE_LETTER_DELINS_NO_EXTENSION |
+                       DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED |
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES |
+                       DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA |
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS |
+                       DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF |
+                       DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT);
     }
     return policy;
 }

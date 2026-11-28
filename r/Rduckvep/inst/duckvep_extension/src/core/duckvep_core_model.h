@@ -31,6 +31,16 @@ typedef struct duckvep_owned_model {
 	duckvep_transcript_model_t transcripts;
 	duckvep_exon_model_t exons;
 	duckvep_sequence_pool_t sequences;
+	/* Haplotype replay views. Haplotype replay walks the unedited exons and
+	 * qualifies a transcript with RNA edits inside its exons through the RNA
+	 * programme, so these views drop the cDNA edit relation, keep the CDS
+	 * origin on the unedited axis, and withhold that transcript's
+	 * compatibility CDS. They alias the views above when no transcript
+	 * differs. */
+	duckvep_transcript_model_t haplotype_transcripts;
+	duckvep_sequence_pool_t haplotype_sequences;
+	uint32_t *haplotype_cds_cdna_starts, *haplotype_cds_cdna_ends;
+	uint32_t *haplotype_cds_lengths, *haplotype_pre_cds_lengths, *haplotype_post_cds_lengths;
 	duckvep_interval_feature_model_t interval_features;
 	duckvep_model_t *kernel;
 	uint16_t *known_seq_regions;
@@ -105,6 +115,21 @@ typedef struct duckvep_owned_model {
 	uint32_t *rna_alt_lengths;
 	uint8_t *rna_alt_bytes;
 	size_t rna_count, rna_alt_bytes_length;
+	/* Kernel edit relation derived from the RNA programme at finish: the
+	 * length-changing edits inside the exons (see duckvep_transcript_model_t).
+	 * NULL when no transcript carries one. */
+	uint32_t *cdna_edit_offsets;
+	uint32_t *cdna_edit_starts;
+	int32_t *cdna_edit_deltas;
+	int32_t *cdna_edit_misalignments;
+	size_t cdna_edit_count;
+	/* Edited spliced cDNA per RNA-edited transcript (zero length elsewhere),
+	 * derived at finish; NULL when no transcript carries an RNA edit. */
+	uint8_t *edited_cdna_bytes;
+	uint64_t *edited_cdna_offsets;
+	uint32_t *edited_cdna_lengths;
+	uint32_t *edited_cdna_tail_lengths;
+	size_t edited_cdna_length;
 	uint8_t *cds_sequence_bytes;
 	size_t cds_sequence_length;
 	uint8_t *cdna_sequence_bytes;
@@ -294,6 +319,9 @@ int duckvep_core_model_load_relations(duckvep_owned_model_t *model,
 /* Publishes, checks region references, lifts circular models and opens the
  * kernel. Destroys the model on failure. */
 int duckvep_core_model_finish(duckvep_owned_model_t *model, char *error, size_t error_size);
+/* 1 when transcript t declares a length-changing RNA edit inside its exons
+ * that the kernel edit relation does not carry. */
+int duckvep_core_model_rna_edits_unmapped(const duckvep_owned_model_t *model, size_t t);
 int duckvep_core_model_validate_rna_coding_authority(const duckvep_owned_model_t *model,
     char *error, size_t error_size);
 void duckvep_owned_model_destroy(duckvep_owned_model_t *model);

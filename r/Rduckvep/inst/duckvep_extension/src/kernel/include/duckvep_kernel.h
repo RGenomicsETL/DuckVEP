@@ -187,7 +187,10 @@ typedef enum duckvep_tx_flag {
     DUCKVEP_TX_CCDS                   = UINT64_C(1) << 14,
     DUCKVEP_TX_READTHROUGH_TRANSCRIPT = UINT64_C(1) << 15,
     DUCKVEP_TX_UPSTREAM_ATG           = UINT64_C(1) << 16,
-    DUCKVEP_TX_INITIAL_METHIONINE     = UINT64_C(1) << 17
+    DUCKVEP_TX_INITIAL_METHIONINE     = UINT64_C(1) << 17,
+    /* VEP adds its RefSeq misalignment offset to HGVS transcript positions
+     * (NM_/XM_ stable id with _rna_edit attributes). */
+    DUCKVEP_TX_HGVS_RNA_MISALIGNMENT  = UINT64_C(1) << 18
 } duckvep_tx_flag_t;
 
 /* ---------------------------------------------------- borrowed input views
@@ -262,6 +265,26 @@ typedef struct duckvep_transcript_model {
     const uint32_t *mature_mirna_start1;
     const uint32_t *mature_mirna_end1;
     size_t          mature_mirna_count;
+    /* Optional length-changing RNA edits inside the spliced transcript, the
+     * Ensembl TranscriptMapper segment split. Exon cdna_start1/cdna_end1 stay
+     * on the unedited (raw) cDNA axis; every other cDNA, CDS and protein
+     * coordinate is on the edited axis. Transcript t owns edits
+     * [cdna_edit_offset[t], cdna_edit_offset[t + 1]), sorted by raw start and
+     * non-overlapping. Edit i acts at raw cDNA base cdna_edit_start1[i] and
+     * changes the length by cdna_edit_delta[i] (never 0): a positive delta
+     * inserts that many cDNA bases before the raw base, which then maps to no
+     * genome; a negative delta removes -delta raw bases starting there, whose
+     * genomic bases then map to no cDNA. An edit starting one past the last
+     * exon base appends bases outside every exon; it never enters the map and
+     * is listed only for a transcript that also carries an edit inside the
+     * exons. cdna_edit_misalignment[i] is the edit's term in Ensembl
+     * TranscriptVariationAllele::get_misalignment_offset. A NULL offset array
+     * means every transcript maps its cDNA one-to-one onto its exons. */
+    const uint32_t *cdna_edit_offset;
+    const uint32_t *cdna_edit_start1;
+    const int32_t  *cdna_edit_delta;
+    const int32_t  *cdna_edit_misalignment;
+    size_t          cdna_edit_count;
 } duckvep_transcript_model_t;
 
 /* Borrowed, start-sorted Ensembl RegulatoryFeature/MotifFeature view. The row
@@ -347,6 +370,17 @@ typedef struct duckvep_sequence_pool {
     const uint64_t *cdna_offset;
     const uint32_t *cdna_length;
     uint8_t         cdna_provided;
+    /* Optional spliced cDNA with the transcript's RNA edits applied
+     * (Ensembl Transcript::spliced_seq on an edited model), transcript
+     * oriented and indexed by edited cDNA position. A zero length marks a
+     * transcript without an edited sequence. */
+    const uint8_t  *edited_cdna_bytes;
+    size_t          edited_cdna_bytes_len;
+    const uint64_t *edited_cdna_offset;
+    const uint32_t *edited_cdna_length;
+    /* Trailing bases of the edited cDNA appended after the last raw cDNA
+     * base (a poly(A) tail RNA edit); NULL means none. */
+    const uint32_t *edited_cdna_tail_length;
 } duckvep_sequence_pool_t;
 
 /* ----------------------------------------------------------- compact output

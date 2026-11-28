@@ -213,14 +213,37 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_fact_build(
              &coding_end_cdna, NULL, &phase_offset))) {
         return DUCKVEP_HGVS_INVALID_PROJECTION;
     }
-    status = hgvs_coordinate_from_cdna_bounds(
-        &edit->first, coding, coding_start_cdna, coding_end_cdna,
-        &result.first);
-    if (status != DUCKVEP_HGVS_OK) return status;
-    status = hgvs_coordinate_from_cdna_bounds(
-        &edit->last, coding, coding_start_cdna, coding_end_cdna,
-        &result.last);
-    if (status != DUCKVEP_HGVS_OK) return status;
+    if (duckvep_transcript_has_cdna_edits(transcripts, edit->tx_idx)) {
+        duckvep_transcript_coordinate_t first;
+        duckvep_transcript_coordinate_t last;
+        int32_t misalignment = duckvep_project_hgvs_misalignment(
+            transcripts, exons, edit->tx_idx, &edit->event);
+
+        if (edit->first.genomic_pos1 == 0u || edit->last.genomic_pos1 == 0u ||
+            duckvep_project_hgvs_transcript_coordinate(
+                transcripts, exons, edit->tx_idx, edit->first.genomic_pos1,
+                misalignment, &first) != DUCKVEP_TRANSCRIPT_EDIT_OK ||
+            duckvep_project_hgvs_transcript_coordinate(
+                transcripts, exons, edit->tx_idx, edit->last.genomic_pos1,
+                misalignment, &last) != DUCKVEP_TRANSCRIPT_EDIT_OK) {
+            return DUCKVEP_HGVS_NOT_APPLICABLE;
+        }
+        status = hgvs_coordinate_from_cdna_bounds(
+            &first, coding, coding_start_cdna, coding_end_cdna, &result.first);
+        if (status != DUCKVEP_HGVS_OK) return status;
+        status = hgvs_coordinate_from_cdna_bounds(
+            &last, coding, coding_start_cdna, coding_end_cdna, &result.last);
+        if (status != DUCKVEP_HGVS_OK) return status;
+    } else {
+        status = hgvs_coordinate_from_cdna_bounds(
+            &edit->first, coding, coding_start_cdna, coding_end_cdna,
+            &result.first);
+        if (status != DUCKVEP_HGVS_OK) return status;
+        status = hgvs_coordinate_from_cdna_bounds(
+            &edit->last, coding, coding_start_cdna, coding_end_cdna,
+            &result.last);
+        if (status != DUCKVEP_HGVS_OK) return status;
+    }
 
     /* TranscriptVariationAllele::hgvs_transcript bypasses
      * _get_cDNA_position only for a literal exonic VariationFeature SNP. Its
@@ -515,6 +538,7 @@ static duckvep_hgvs_status_t hgvs_project_genomic_pair(
     uint32_t                           genomic_low1,
     uint32_t                           genomic_high1,
     int8_t                             strand,
+    int32_t                            misalignment,
     duckvep_hgvs_coordinate_t        *first_out,
     duckvep_hgvs_coordinate_t        *last_out) {
 
@@ -526,11 +550,11 @@ static duckvep_hgvs_status_t hgvs_project_genomic_pair(
         genomic_high1 < genomic_low1) {
         return DUCKVEP_HGVS_INVALID_ARG;
     }
-    if (duckvep_project_transcript_coordinate(
-            transcripts, exons, tx_idx, genomic_low1, &low) !=
+    if (duckvep_project_hgvs_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_low1, misalignment, &low) !=
             DUCKVEP_TRANSCRIPT_EDIT_OK ||
-        duckvep_project_transcript_coordinate(
-            transcripts, exons, tx_idx, genomic_high1, &high) !=
+        duckvep_project_hgvs_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_high1, misalignment, &high) !=
             DUCKVEP_TRANSCRIPT_EDIT_OK) {
         return DUCKVEP_HGVS_OUT_OF_RANGE;
     }
@@ -552,6 +576,7 @@ static duckvep_hgvs_status_t hgvs_project_shifted_insertion_pair(
     uint32_t                           genomic_low1,
     uint32_t                           genomic_high1,
     int8_t                             strand,
+    int32_t                            misalignment,
     duckvep_hgvs_coordinate_t        *first_out,
     duckvep_hgvs_coordinate_t        *last_out) {
 
@@ -561,14 +586,14 @@ static duckvep_hgvs_status_t hgvs_project_shifted_insertion_pair(
 
     status = hgvs_project_genomic_pair(
         transcripts, exons, tx_idx, genomic_low1, genomic_high1, strand,
-        first_out, last_out);
+        misalignment, first_out, last_out);
     if (status != DUCKVEP_HGVS_OUT_OF_RANGE) return status;
     if (transcripts == NULL || transcripts->start1 == NULL ||
         tx_idx >= transcripts->transcript_count || strand != (int8_t)-1 ||
         genomic_low1 == UINT32_MAX || genomic_low1 + 1u != genomic_high1 ||
         genomic_high1 != transcripts->start1[tx_idx] ||
-        duckvep_project_transcript_coordinate(
-            transcripts, exons, tx_idx, genomic_high1, &terminal) !=
+        duckvep_project_hgvs_transcript_coordinate(
+            transcripts, exons, tx_idx, genomic_high1, misalignment, &terminal) !=
             DUCKVEP_TRANSCRIPT_EDIT_OK || terminal.exonic == 0u) {
         return DUCKVEP_HGVS_OUT_OF_RANGE;
     }
@@ -709,7 +734,9 @@ static duckvep_hgvs_status_t hgvs_dna_fact_build_clamped_feature(
     if (duplication) {
         status = hgvs_project_genomic_pair(
             transcripts, exons, edit->tx_idx, genomic_low1, genomic_high1,
-            strand, &result.first, &result.last);
+            strand,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
+            &result.first, &result.last);
         if (status != DUCKVEP_HGVS_OK) return status;
         hgvs_order_transcript_pair(&result.first, &result.last);
         result.numbering = result.first.kind ==
@@ -805,11 +832,13 @@ static duckvep_hgvs_status_t hgvs_dna_fact_build_clamped_feature(
         reference_offset = suffix;
         alternate_offset = suffix;
     }
-    if (duckvep_project_transcript_coordinate(
+    if (duckvep_project_hgvs_transcript_coordinate(
             transcripts, exons, edit->tx_idx, genomic_first1,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
             &first_transcript) != DUCKVEP_TRANSCRIPT_EDIT_OK ||
-        duckvep_project_transcript_coordinate(
+        duckvep_project_hgvs_transcript_coordinate(
             transcripts, exons, edit->tx_idx, genomic_last1,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
             &last_transcript) != DUCKVEP_TRANSCRIPT_EDIT_OK) {
         /* look_for_slice_start clamps a partially overlapping feature, but
          * hgvs_transcript still returns undef when clipping or the added
@@ -878,6 +907,9 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
     duckvep_hgvs_dna_fact_t result;
     duckvep_hgvs_status_t status;
     size_t pattern_length;
+    size_t loop_length;
+    const uint8_t *pattern;
+    int8_t pattern_strand;
     uint32_t event_low1;
     uint32_t event_high1;
     uint32_t shifted_low1;
@@ -1017,25 +1049,37 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
         first_flank1 = shift_reference->start1 + pre_length - 1u;
         flank_available = pre_length;
     }
+    /* _genomic_shift rotates allele_string[0], which --use_transcript_ref
+     * fills from the edited transcript: it can carry an RNA insertion edit's
+     * bases and be longer than the genomic span it moves. */
+    if (!alternate && edit->transcript_ref != NULL &&
+        edit->transcript_ref_length >= pattern_length) {
+        pattern = edit->transcript_ref;
+        pattern_strand = edit->transcript_strand;
+        loop_length = edit->transcript_ref_length;
+    } else {
+        pattern = alternate ? result.alt : result.ref;
+        pattern_strand = (int8_t)1;
+        loop_length = pattern_length;
+    }
     /* TranscriptVariationAllele::perform_shift leaves pattern_length - 1
      * reference bases in the fetched flank when the flank is at least as long
      * as the allele. This slightly odd loop limit is part of VEP 116 output. */
-    limit = flank_available < (uint32_t)pattern_length
+    limit = flank_available < (uint32_t)loop_length
         ? flank_available
-        : flank_available - (uint32_t)pattern_length + 1u;
+        : flank_available - (uint32_t)loop_length + 1u;
 
     while (shift < limit) {
         uint8_t pattern_base;
         uint8_t reference_base;
         size_t pattern_index = edit->transcript_strand > 0
-            ? (size_t)(shift % (uint32_t)pattern_length)
-            : pattern_length - 1u -
-                (size_t)(shift % (uint32_t)pattern_length);
+            ? (size_t)(shift % (uint32_t)loop_length)
+            : loop_length - 1u -
+                (size_t)(shift % (uint32_t)loop_length);
         uint32_t reference_position = edit->transcript_strand > 0
             ? first_flank1 + shift : first_flank1 - shift;
-        const uint8_t *pattern = alternate ? result.alt : result.ref;
         status = hgvs_oriented_allele_base(
-            pattern, pattern_length, (int8_t)1, 0u, pattern_index,
+            pattern, loop_length, pattern_strand, 0u, pattern_index,
             &pattern_base);
         if (status != DUCKVEP_HGVS_OK) return status;
         status = hgvs_reference_base(
@@ -1139,6 +1183,7 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
                 status = hgvs_project_genomic_pair(
                     transcripts, exons, edit->tx_idx, source_low1,
                     source_high1, edit->transcript_strand,
+                    duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
                     &result.first, &result.last);
                 if (status == DUCKVEP_HGVS_OUT_OF_RANGE) continue;
                 if (status != DUCKVEP_HGVS_OK) return status;
@@ -1154,6 +1199,7 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
             status = hgvs_project_shifted_insertion_pair(
                 transcripts, exons, edit->tx_idx, shifted_low1,
                 shifted_high1, edit->transcript_strand,
+                duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
                 &result.first, &result.last);
             if (status != DUCKVEP_HGVS_OK) {
                 /* hgvs_transcript returns undef when its shift offset carries
@@ -1171,7 +1217,9 @@ duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
          * edit. Only moved deletion endpoints need another exon lookup. */
         status = hgvs_project_genomic_pair(
             transcripts, exons, edit->tx_idx, shifted_low1, shifted_high1,
-            edit->transcript_strand, &result.first, &result.last);
+            edit->transcript_strand,
+            duckvep_project_hgvs_misalignment(transcripts, exons, edit->tx_idx, &edit->event),
+            &result.first, &result.last);
         if (status != DUCKVEP_HGVS_OK) {
             /* hgvs_transcript returns undef when its shift offset carries
              * either deletion endpoint beyond the transcript slice. */
@@ -1197,9 +1245,11 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_fact_build_genomic_shifted(
 static duckvep_hgvs_status_t hgvs_materialize_genomic_allele(
     const duckvep_hgvs_dna_fact_t *fact,
     int                             alternate,
+    size_t                          rotation,
     uint8_t                        *scratch,
     size_t                          length) {
 
+    const uint8_t *allele;
     size_t i;
 
     if (fact == NULL || scratch == NULL || length == 0u ||
@@ -1207,12 +1257,19 @@ static duckvep_hgvs_status_t hgvs_materialize_genomic_allele(
          fact->transcript_strand != (int8_t)-1)) {
         return DUCKVEP_HGVS_INVALID_ARG;
     }
+    allele = alternate ? fact->alt : fact->ref;
+    if (allele == NULL ||
+        length != (alternate ? (size_t)fact->alt_length
+                             : (size_t)fact->ref_length)) {
+        return DUCKVEP_HGVS_OUT_OF_RANGE;
+    }
     for (i = 0u; i < length; i++) {
         size_t oriented_index = fact->transcript_strand > 0
             ? i : length - 1u - i;
         uint8_t base;
-        duckvep_hgvs_status_t status = duckvep_hgvs_dna_base(
-            fact, alternate, oriented_index, &base);
+        duckvep_hgvs_status_t status = hgvs_oriented_allele_base(
+            allele, length, fact->transcript_strand, rotation,
+            oriented_index, &base);
         if (status != DUCKVEP_HGVS_OK) return status;
         scratch[i] = fact->transcript_strand > 0
             ? base : (uint8_t)duckvep_dna_complement((char)base);
@@ -1364,6 +1421,7 @@ duckvep_hgvs_status_t duckvep_hgvs_shifted_cds_edit_build(
     const duckvep_hgvs_reference_window_t  *reference,
     const duckvep_transcript_edit_t        *edit,
     const duckvep_hgvs_dna_fact_t          *fact,
+    duckvep_compat_profile_t                profile,
     uint8_t                                *allele_scratch,
     size_t                                  allele_scratch_cap,
     size_t                                 *required_out,
@@ -1371,6 +1429,7 @@ duckvep_hgvs_status_t duckvep_hgvs_shifted_cds_edit_build(
     duckvep_haplotype_edit_t               *out) {
 
     duckvep_event_t event;
+    size_t rotation;
     duckvep_prepared_cds_allele_t allele;
     duckvep_hgvs_status_t status;
     duckvep_haplotype_edit_t result_edit;
@@ -1391,7 +1450,7 @@ duckvep_hgvs_status_t duckvep_hgvs_shifted_cds_edit_build(
         fact == NULL || required_out == NULL || event_out == NULL || out == NULL ||
         edit->tx_idx >= transcripts->transcript_count ||
         fact->transcript_strand != edit->transcript_strand ||
-        fact->shift_offset < 0) {
+        fact->shift_offset < 0 || !duckvep_compat_profile_valid(profile)) {
         return DUCKVEP_HGVS_INVALID_ARG;
     }
     insertion = fact->ref_length == 0u && fact->alt_length != 0u;
@@ -1415,8 +1474,14 @@ duckvep_hgvs_status_t duckvep_hgvs_shifted_cds_edit_build(
     if (allele_scratch == NULL || allele_scratch_cap < required) {
         return DUCKVEP_HGVS_BUFFER_TOO_SMALL;
     }
+    rotation = (size_t)fact->shift_offset;
+    if (insertion && fact->transcript_strand < 0 && rotation > allele_length &&
+        duckvep_compat_enabled(
+            profile, DUCKVEP_COMPAT_HGVS_REVERSE_LONG_SHIFT_UNROTATED)) {
+        rotation = 0u;
+    }
     status = hgvs_materialize_genomic_allele(
-        fact, insertion, allele_scratch, allele_length);
+        fact, insertion, rotation, allele_scratch, allele_length);
     if (status != DUCKVEP_HGVS_OK) return status;
 
     status = hgvs_shifted_event_build(edit, fact, &event);
@@ -1678,13 +1743,22 @@ static duckvep_hgvs_status_t hgvs_writer_allele(
     const duckvep_hgvs_dna_fact_t *fact,
     int                             alternate) {
 
+    const uint8_t *spelled = alternate ? fact->spelled_alt : fact->spelled_ref;
     size_t length = alternate ? (size_t)fact->alt_length
                               : (size_t)fact->ref_length;
     size_t i;
+    if (spelled != NULL) {
+        length = alternate ? (size_t)fact->spelled_alt_length
+                           : (size_t)fact->spelled_ref_length;
+    }
+    int8_t spelled_strand = !alternate && fact->spelled_ref_transcript_oriented
+        ? (int8_t)1 : fact->transcript_strand;
     for (i = 0u; i < length; i++) {
         uint8_t base;
-        duckvep_hgvs_status_t status = duckvep_hgvs_dna_base(
-            fact, alternate, i, &base);
+        duckvep_hgvs_status_t status = spelled != NULL
+            ? hgvs_oriented_allele_base(spelled, length,
+                  spelled_strand, 0u, i, &base)
+            : duckvep_hgvs_dna_base(fact, alternate, i, &base);
         if (status != DUCKVEP_HGVS_OK) return status;
         if (!hgvs_writer_char(writer, (char)base)) {
             return DUCKVEP_HGVS_OUT_OF_RANGE;
@@ -3350,11 +3424,27 @@ static duckvep_hgvs_status_t hgvs_protein_fact_build_window(
             *out = fact;
             return DUCKVEP_HGVS_OK;
         }
-        reference = hgvs_protein_window_base(
-            context, &fact.reference, &fact.window, 0, fact.ref_offset);
-        reference_last = hgvs_protein_window_base(
-            context, &fact.reference, &fact.window, 0,
-            fact.ref_offset + fact.ref_length - 1u);
+        if (fact.alt_length == 0u &&
+            duckvep_compat_enabled(
+                (duckvep_compat_profile_t)context->compatibility_profile,
+                DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT)) {
+            /* _get_hgvs_peptides 3-prime shifts a peptide deletion through
+             * _check_peptides_post_var before the start_lost override. */
+            fact.shape = (uint8_t)DUCKVEP_HGVS_PROTEIN_DELETION;
+            status = hgvs_protein_shift_simple(&fact);
+            if (status != DUCKVEP_HGVS_OK) return status;
+            status = duckvep_hgvs_protein_base(&fact, 0, 0u, &reference);
+            if (status != DUCKVEP_HGVS_OK) return status;
+            status = duckvep_hgvs_protein_base(
+                &fact, 0, fact.ref_length - 1u, &reference_last);
+            if (status != DUCKVEP_HGVS_OK) return status;
+        } else {
+            reference = hgvs_protein_window_base(
+                context, &fact.reference, &fact.window, 0, fact.ref_offset);
+            reference_last = hgvs_protein_window_base(
+                context, &fact.reference, &fact.window, 0,
+                fact.ref_offset + fact.ref_length - 1u);
+        }
         if (reference == 0u || reference_last == 0u) {
             return DUCKVEP_HGVS_MISSING_PEPTIDE;
         }
@@ -4105,6 +4195,12 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
         return DUCKVEP_HGVS_INVALID_ARG;
     *edit = *facts->transcript_edit;
     const duckvep_event_t *event = facts->event;
+    if ((uint64_t)event->feature_end1 - event->feature_start1 + 1u ==
+            (uint64_t)edit->feature_ref_length)
+        (void)duckvep_project_transcript_ref(
+            transcripts, exons, sequences, edit->tx_idx,
+            event->feature_start1, event->feature_end1,
+            &edit->transcript_ref, &edit->transcript_ref_length);
     if (!lookup)
         (void)duckvep_transcript_edit_cds_fill_prepared(transcripts, exons, sequences,
             variants, scratch->edits, scratch->edits_cap, edit);
@@ -4116,8 +4212,28 @@ duckvep_hgvs_status_t duckvep_hgvs_dna_pair_build(
         event->ref_diff_length != variants->ref_length[edit->variant_idx] ||
         event->kind == DUCKVEP_KIND_INS || event->kind == DUCKVEP_KIND_DEL ||
         edit->cds_status != DUCKVEP_CDS_EDIT_OK)) return DUCKVEP_HGVS_MISSING_REFERENCE;
-    return duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
-        transcripts, exons, shift, lookup, edit, dna);
+    duckvep_hgvs_status_t status =
+        duckvep_hgvs_dna_fact_build_genomic_shifted_with_lookup(
+            transcripts, exons, shift, lookup, edit, dna);
+    if (status == DUCKVEP_HGVS_OK && transcripts->flags &&
+        (transcripts->flags[edit->tx_idx] & DUCKVEP_TX_RNA_EDIT) &&
+        duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_HGVS_RNA_EDIT_FEATURE_ALLELES)) {
+        if (edit->transcript_ref &&
+            edit->transcript_ref_length == edit->feature_ref_length) {
+            dna->spelled_ref = edit->transcript_ref;
+            dna->spelled_ref_length = edit->transcript_ref_length;
+            dna->spelled_ref_transcript_oriented = 1u;
+        } else if (edit->feature_ref_length) {
+            dna->spelled_ref = edit->feature_ref;
+            dna->spelled_ref_length = edit->feature_ref_length;
+        }
+        if (edit->feature_alt_length) {
+            dna->spelled_alt = edit->feature_alt;
+            dna->spelled_alt_length = edit->feature_alt_length;
+        }
+    }
+    return status;
 }
 
 duckvep_hgvs_status_t duckvep_hgvs_protein_pair_build(
@@ -4246,11 +4362,10 @@ duckvep_hgvs_status_t duckvep_hgvs_protein_pair_build(
         context_status = DUCKVEP_VARIANT_CODING_CONTEXT_OK;
         if (facts->delta) { delta = *facts->delta; delta_ready = delta.valid != 0u; }
     } else if ((dna->ref_length == 0u) != (dna->alt_length == 0u)) {
-        /* For an incomplete CDS start, HGVSc clamps an external feature to
-         * the transcript before shifting. Protein replay uses the complete
-         * shifted feature when it maps entirely within the CDS. */
-        if ((transcripts->flags[tx] & DUCKVEP_TX_CDS_START_NF) &&
-            dna->shift_offset > 0 && dna->ref_length && !dna->alt_length &&
+        /* HGVSc clamps a feature that starts outside the transcript before
+         * shifting. Protein replay uses the complete shifted feature when it
+         * maps entirely within the CDS. */
+        if (dna->shift_offset > 0 && dna->ref_length && !dna->alt_length &&
             event->kind == DUCKVEP_KIND_DEL &&
             ((transcripts->strand[tx] > 0 && event->feature_start1 < transcripts->start1[tx]) ||
              (transcripts->strand[tx] < 0 && event->feature_end1 > transcripts->end1[tx]))) {
@@ -4280,7 +4395,8 @@ duckvep_hgvs_status_t duckvep_hgvs_protein_pair_build(
         *allele_required = replay_dna->ref_length ? (size_t)replay_dna->ref_length : (size_t)replay_dna->alt_length + 1u;
         if (*allele_required > allele_capacity) return DUCKVEP_HGVS_BUFFER_TOO_SMALL;
         status = duckvep_hgvs_shifted_cds_edit_build(transcripts, exons, sequences,
-            reference, &edit, replay_dna, allele_scratch, allele_capacity, allele_required,
+            reference, &edit, replay_dna, DUCKVEP_COMPAT_VEP_116,
+            allele_scratch, allele_capacity, allele_required,
             &shifted_event, &shifted_edit);
         if (status != DUCKVEP_HGVS_OK) return status;
         shifted_edit_ready = 1;

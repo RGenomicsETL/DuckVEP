@@ -245,7 +245,8 @@ duckvep_transcript_sequence_status_t duckvep_transcript_sequence_open(
     }
     phase = exons->phase[coding_start_exon];
     out->phase_offset = phase > 0 ? (uint8_t)phase : 0u;
-    expected_post = (uint64_t)exons->cdna_end1[exon_off + exon_count - 1u] -
+    expected_post = (uint64_t)duckvep_project_transcript_cdna_length(
+                        transcripts, exons, tx_idx) -
                     (uint64_t)coding_end_cdna;
     if ((uint64_t)seq->pre_cds_length[tx_idx] !=
             (uint64_t)coding_start_cdna - 1u ||
@@ -699,9 +700,18 @@ static int delta_feature_length_change_mapper_gap_fill(
         transcripts->cds_start1 == NULL || transcripts->cds_end1 == NULL ||
         variant_idx >= v->count || tx_idx >= transcripts->transcript_count ||
         (strand != (int8_t)1 && strand != (int8_t)-1) || event->interbase ||
-        event->ref_diff_length == event->alt_diff_length ||
         event->feature_start1 == 0u ||
         event->feature_end1 < event->feature_start1) {
+        return 0;
+    }
+    /* Equal-length substitutions enter only when an endpoint sits in a Gap
+     * that an RNA edit left inside an exon; every other equal-length shape
+     * keeps its substitution route. */
+    if (event->ref_diff_length == event->alt_diff_length &&
+        !duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx,
+                                             event->feature_start1) &&
+        !duckvep_project_genomic_in_cdna_gap(transcripts, exons, tx_idx,
+                                             event->feature_end1)) {
         return 0;
     }
 
@@ -1175,8 +1185,8 @@ static int delta_prepared_coding_bounds(
         exon_count > exons->exon_count - exon_offset) {
         return 0;
     }
-    transcript_cdna_length =
-        (uint64_t)exons->cdna_end1[exon_offset + exon_count - 1u];
+    transcript_cdna_length = (uint64_t)duckvep_project_transcript_cdna_length(
+        transcripts, exons, tx_idx);
     start = (uint64_t)seq->pre_cds_length[tx_idx] + 1u;
     if ((uint64_t)seq->post_cds_length[tx_idx] >= transcript_cdna_length) {
         return 0;
@@ -1235,7 +1245,10 @@ static int delta_project_genomic_to_cdna_in_exon(
         ? cdna_start + (genomic_pos - exon_start)
         : cdna_start + (exon_end - genomic_pos);
     if (projected > (uint64_t)cdna_end || projected > UINT32_MAX) return 0;
-    *cdna_pos = (uint32_t)projected;
+    if (!duckvep_project_raw_to_edited_cdna(transcripts, tx_idx,
+                                            (uint32_t)projected, cdna_pos)) {
+        return 0;
+    }
     if (exon_idx != NULL) *exon_idx = exon_hint;
     return 1;
 }
@@ -1328,6 +1341,17 @@ static int delta_project_prepared_event_to_cds(
     if (min_cds == 0u || (uint64_t)max_cds > (uint64_t)cds_len ||
         max_cds - min_cds + 1u != (uint32_t)event->ref_diff_length) {
         return 0;
+    }
+    if (duckvep_transcript_has_cdna_edits(transcripts, tx_idx)) {
+        duckvep_coding_projection_t last;
+
+        /* An edit inside the span breaks the linear genomic-to-CDS run. */
+        if (!delta_project_prepared_coding_base(
+                transcripts, exons, seq, tx_idx, cds_len, first.exon_idx,
+                (uint32_t)genomic_end, &last) ||
+            last.cds_pos != last_cds) {
+            return 0;
+        }
     }
     *cds_start_out = min_cds;
     *cds_end_out = max_cds;
@@ -2572,6 +2596,35 @@ static int delta_transcript_has_sequence(
            tx_idx < seq->transcript_count && seq->cds_length[tx_idx] > 0u;
 }
 
+/* Transcript::spliced_seq carries bases an RNA edit appends after the last
+ * cDNA base (a poly(A) tail), and VEP translates into them when a stop is
+ * lost. The edited cDNA ends with the post-CDS sequence followed by that
+ * tail, so borrow its suffix when the transcript has one. */
+static void delta_context_extend_post_cds_tail(
+    const duckvep_sequence_pool_t *seq, size_t tx_idx,
+    duckvep_coding_context_t *ctx) {
+    uint64_t offset;
+    uint32_t length, tail;
+    size_t suffix;
+
+    if (seq->edited_cdna_tail_length == NULL || seq->edited_cdna_length == NULL ||
+        seq->edited_cdna_offset == NULL || seq->edited_cdna_bytes == NULL ||
+        tx_idx >= seq->transcript_count)
+        return;
+    tail = seq->edited_cdna_tail_length[tx_idx];
+    length = seq->edited_cdna_length[tx_idx];
+    offset = seq->edited_cdna_offset[tx_idx];
+    if (tail == 0u || ctx->post_cds_length > SIZE_MAX - tail)
+        return;
+    suffix = ctx->post_cds_length + tail;
+    if ((uint64_t)suffix > length || offset > seq->edited_cdna_bytes_len ||
+        length > seq->edited_cdna_bytes_len - offset)
+        return;
+    ctx->post_cds_bases = seq->edited_cdna_bytes + (size_t)offset +
+        (size_t)(length - suffix);
+    ctx->post_cds_length = suffix;
+}
+
 static void delta_context_borrow_peptide_edits(
     const duckvep_sequence_pool_t *seq,
     size_t                         tx_idx,
@@ -2754,6 +2807,7 @@ DUCKVEP_INTERNAL_API duckvep_variant_coding_context_status_t duckvep_coding_cont
             ctx->post_cds_bases = seq->flank_bytes + (size_t)offset;
             ctx->post_cds_length = length;
         }
+        delta_context_extend_post_cds_tail(seq, tx_idx, ctx);
     }
     ctx->post_cds_complete = seq->flanks_complete != 0u;
     return DUCKVEP_VARIANT_CODING_CONTEXT_OK;
@@ -6499,8 +6553,11 @@ DUCKVEP_INTERNAL_API void duckvep_sequence_delta_fill_for_annotation_observed(
      * span cannot cross a cDNA gap or either CDS/UTR boundary, so do not repeat
      * those rare-state mapper probes for every ordinary coding indel. UINT32_MAX
      * means that a standalone/internal caller has supplied no classification
-     * proof and retains the exhaustive behavior. */
+     * proof and retains the exhaustive behavior. An RNA edit inside the CDS
+     * puts a mapper gap inside a wholly-CDS span, so edited transcripts keep
+     * the exhaustive probes too. */
     wholly_cds = classified_region_mask != UINT32_MAX &&
+        !duckvep_transcript_has_cdna_edits(transcripts, tx_idx) &&
         (classified_region_mask & (uint32_t)DUCKVEP_REGION_CDS) != 0u &&
         (classified_region_mask &
             ((uint32_t)DUCKVEP_REGION_INTRON |
