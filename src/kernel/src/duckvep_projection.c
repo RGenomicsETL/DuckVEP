@@ -915,8 +915,6 @@ int duckvep_project_complete_feature_translation_bounds(
         last_exonic = duckvep_project_genomic_to_cdna(
             transcripts, exons, tx_idx, last_genomic,
             &last_cdna, &last_exon);
-        (void)first_cdna;
-        (void)last_cdna;
         (void)first_exon;
         (void)last_exon;
         first_coding = project_vep_coding_base(
@@ -929,6 +927,24 @@ int duckvep_project_complete_feature_translation_bounds(
             (first_exonic && !last_exonic && !first_coding) ||
             (!first_exonic && last_exonic && !last_coding)) {
             return 0;
+        }
+        /* map_insert narrows a lone exonic flank to the cDNA insertion
+         * interval beside it: (c, c-1) after a transcript-3' flank at c,
+         * (c+1, c) before a transcript-5' one. genomic2cds() turns that
+         * interval into a Gap unless both of its bases lie in the CDS, so an
+         * insertion between an intron and the first or last CDS base has no
+         * translation coordinates. */
+        if (first_exonic != last_exonic) {
+            uint32_t coding_start_cdna;
+            uint32_t coding_end_cdna;
+
+            if (!duckvep_project_coding_cdna_bounds(
+                    transcripts, exons, tx_idx, &coding_start_cdna,
+                    &coding_end_cdna, NULL, NULL) ||
+                (first_exonic && first_cdna <= coding_start_cdna) ||
+                (last_exonic && last_cdna >= coding_end_cdna)) {
+                return 0;
+            }
         }
         if (first_coding && last_coding) {
             *cds_start_out = first.cds_pos;
