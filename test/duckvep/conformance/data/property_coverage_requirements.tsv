@@ -233,6 +233,7 @@ HGVS shift coverage	protein	statistical_required	-
 HGVS shift coverage	rev	statistical_required	-
 HGVS shift coverage	rotated	statistical_required	-
 HGVS shift coverage	terminal_duplication	statistical_required	-
+HGVS shift coverage	vep_unrotated	statistical_required	-
 HGVSp frameshift coverage	del	statistical_required	-
 HGVSp frameshift coverage	delins	statistical_required	-
 HGVSp frameshift coverage	eligible	statistical_required	-

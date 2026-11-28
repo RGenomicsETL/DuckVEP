@@ -130,7 +130,7 @@ run_noncoding_indels <- function(connection, quote) {
     "NULL::BLOB AS cds_sequence,NULL::UTINYINT AS codon_table,",
     "NULL::BLOB AS pre_cds_sequence,NULL::BLOB AS post_cds_sequence),", raw_cdna,
     " FROM (", unknown_transcripts, ")")
-  supplied <- paste0("SELECT *,", raw_cdna, ",7::UBIGINT rna_cds_cdna_start,",
+  supplied <- paste0("SELECT * REPLACE ('ATGGAATAA'::BLOB AS cds_sequence),", raw_cdna, ",7::UBIGINT rna_cds_cdna_start,",
     "15::UBIGINT rna_cds_cdna_end,1::UTINYINT rna_codon_table FROM (", unknown_transcripts, ")")
   programme <- paste0("SELECT 0::UINTEGER transcript_index,10::UINTEGER cdna_start,10::UINTEGER cdna_end,",
     "'A'::VARCHAR expected_substrate,'G'::VARCHAR alternate_sequence,'substitution'::VARCHAR operation_kind,",
@@ -152,8 +152,8 @@ run_noncoding_indels <- function(connection, quote) {
     stopifnot(refused$prediction_status == "predicted",
       refused$prediction_reason == "per_record_terms", refused$nmd_prediction == "unknown",
       !refused$no_terms, is.na(refused$prediction_reference_protein), is.na(refused$prediction_protein))
-    if (kind == "withheld") stopifnot(is.na(refused$cds), is.na(refused$protein)) else
-      stopifnot(refused$cds == "ATGAAATAA", refused$protein == "MK*")
+    # A transcript with an RNA edit inside its exons has no compatibility CDS in the haplotype view.
+    stopifnot(is.na(refused$cds), is.na(refused$protein))
     DBI::dbGetQuery(connection, paste0("SELECT duckvep_model_drop(", quote(model), ")"))
   }
   DBI::dbGetQuery(connection, paste0("SELECT loaded FROM duckvep_model_load('utr_rna_empty',",
