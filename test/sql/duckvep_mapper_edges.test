@@ -35,3 +35,34 @@ SELECT event_index, consequence, transcript_hgvs, protein_hgvs FROM query(duckve
 ----
 1	splice_region_variant&5_prime_UTR_variant	c.1-1_1insCCC	NULL
 3	inframe_insertion	c.3_4insTTT	p.Met1_Ala2insPhe
+
+# A deletion RNA edit removes cDNA 18-19 (genomic 42-43) from the 3' UTR of a
+# one-exon transcript. An insertion beside a removed base sees one flank in
+# the cDNA and one outside it, the same mapper boundary as an exon edge, and
+# VEP queries both flanks: an insertion between two removed bases is outside
+# the transcript (genome-wide witness NM_001346350.2, edit at cDNA 2496-2497:
+# 11:46672763 G>GA 3_prime_UTR_variant, 46672764 T>TA intergenic_variant,
+# 46672765 C>CG 3_prime_UTR_variant).
+statement ok
+CREATE TABLE dtx AS SELECT 0::UINTEGER transcript_index, 0::UINTEGER seq_region, 25::UBIGINT transcript_start, 45::UBIGINT transcript_end, 1::TINYINT strand, 0::UINTEGER gene_index, 259::UBIGINT transcript_flags, 25::UBIGINT cds_start, 39::UBIGINT cds_end, 'CTGGCCAAAGCCTAA'::BLOB cds_sequence, 1::UTINYINT codon_table, ''::BLOB pre_cds_sequence, 'ACAC'::BLOB post_cds_sequence, 'CTGGCCAAAGCCTAAACGTAC'::BLOB cdna_sequence;
+
+statement ok
+CREATE TABLE dex AS SELECT 0::UINTEGER transcript_index, 25::UBIGINT exon_start, 45::UBIGINT exon_end, 1::UBIGINT exon_cdna_start, 21::UBIGINT exon_cdna_end, 0::TINYINT phase, -1::TINYINT end_phase;
+
+statement ok
+CREATE TABLE ded AS SELECT 0::UINTEGER transcript_index, 18::UINTEGER cdna_start, 19::UINTEGER cdna_end, 'GT'::VARCHAR expected_substrate, ''::VARCHAR alternate_sequence, 'deletion'::VARCHAR operation_kind, 'Ensembl116:_rna_edit'::VARCHAR programme_name, 'transcript_attrib:SeqEdit'::VARCHAR evidence_name, 0::UTINYINT boundary_overrides;
+
+query I
+SELECT loaded FROM duckvep_model_load('del', 'SELECT * FROM regions', 'SELECT * FROM dtx', 'SELECT * FROM dex', reference_fasta := '__WORKING_DIRECTORY__/test/data/duckvep/mapper_edges.fa', rna_edit_query := 'SELECT * FROM ded');
+----
+1
+
+statement ok
+CREATE TABLE dev AS SELECT i::UBIGINT event_index, 0::UINTEGER seq_region, p::UBIGINT AS position, r AS reference, a AS alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1, 41, 'C', 'CA'), (2, 42, 'G', 'GA'), (3, 43, 'T', 'TA')) s(i, p, r, a);
+
+query IT
+SELECT event_index, consequence FROM query(duckvep_annotate_sql('dev', 'del', struct_pack(rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
+----
+1	3_prime_UTR_variant
+2	intergenic_variant
+3	3_prime_UTR_variant

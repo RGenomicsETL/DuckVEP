@@ -1525,8 +1525,11 @@ static void insertion_apply_region_boundaries(
      * within_cdna, even though its generic exon predicate still requires both
      * flanks to share an exon. This combination enables feature_elongation plus
      * non_coding_transcript_variant at an internal exon entrance. */
-    if (duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, left1) ||
-        duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, right1)) {
+    int left_within_cdna =
+        duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, left1);
+    int right_within_cdna =
+        duckvep_project_genomic_within_cdna(transcripts, exons, tx_idx, right1);
+    if (left_within_cdna || right_within_cdna) {
         region->within_cdna = 1u;
     }
 
@@ -1547,8 +1550,15 @@ static void insertion_apply_region_boundaries(
 
         /* Away from an exon or CDS boundary, both flanks have the region facts
          * already carried by the chosen placement point. Only the boundary
-         * case needs VEP's two independent mapper queries. */
-        if (flanks_share_exon &&
+         * case needs VEP's two independent mapper queries; a flank removed by
+         * a deletion RNA edit (no cDNA position) is such a boundary inside one
+         * genomic exon. */
+        uint32_t left_cdna, right_cdna;
+        int left_mapped = duckvep_project_genomic_to_cdna(
+            transcripts, exons, tx_idx, left1, &left_cdna, NULL);
+        int right_mapped = duckvep_project_genomic_to_cdna(
+            transcripts, exons, tx_idx, right1, &right_cdna, NULL);
+        if (flanks_share_exon && left_mapped == right_mapped &&
             !(left1 < cds_start && right1 >= cds_start) &&
             !(left1 <= cds_end && right1 > cds_end)) {
             return;
