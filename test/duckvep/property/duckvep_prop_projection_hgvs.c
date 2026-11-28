@@ -3026,7 +3026,8 @@ TEST compatibility_policy_inventory_is_versioned(void) {
                    DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_WITHIN_CDNA |
                    DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS |
                    DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF |
-                   DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT);
+                   DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT |
+                   DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ);
     duckvep_compat_policy_t vep116 =
         duckvep_compat_policy(DUCKVEP_COMPAT_VEP_116);
     duckvep_compat_policy_t strict =
