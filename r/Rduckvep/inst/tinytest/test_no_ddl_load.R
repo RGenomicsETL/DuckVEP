@@ -15,7 +15,7 @@ run_phase <- function(path, code) {
     "library(DBI)",
     "library(Rduckvep)",
     sprintf("path <- %s", deparse(normalizePath(path, mustWork = FALSE))),
-    "ext_config <- list(allow_unsigned_extensions = 'true')",
+    "ext_config <- rduckvep_duckdb_config()",
     code,
     sprintf("saveRDS(result, %s)", deparse(result))
   ), script)

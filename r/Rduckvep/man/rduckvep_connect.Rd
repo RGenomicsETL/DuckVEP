@@ -9,7 +9,8 @@ rduckvep_connect(dbdir = ":memory:", extension_path = NULL)
 \arguments{
 \item{dbdir}{Database path, or `:memory:`.}
 
-\item{extension_path}{Optional locally built extension artifact.}
+\item{extension_path}{Optional locally built extension artifact. When `NULL`,
+the bundled signed extension is loaded without enabling unsigned extensions.}
 }
 \value{
 A DBI connection. Disconnect with `shutdown = TRUE`.

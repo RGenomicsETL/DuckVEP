@@ -1,7 +1,7 @@
 library(tinytest)
 library(DBI)
 con <- dbConnect(duckdb::duckdb(shared_home = FALSE,
-  config = list(allow_unsigned_extensions = "true")))
+  config = Rduckvep::rduckvep_duckdb_config()))
 rduckvep_load(con)
 # One plus-strand transcript: exons 101-200, 215-314, 330-429, 446-545, 566-665 with the stop codon
 # at 600, introns of 14, 15, 16 and 20 nt. Variant rows carry the columns of the projected annotation.

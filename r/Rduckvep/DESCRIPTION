@@ -15,7 +15,7 @@ BugReports: https://github.com/RGenomicsETL/DuckVEP/issues
 Copyright: See inst/COPYRIGHT
 Encoding: UTF-8
 Depends: R (>= 4.1)
-Imports: DBI, duckdb (>= 1.5.6)
+Imports: DBI, duckdb (>= 2.0.0), openssl
 Suggests: tinytest, Rduckhts
 SystemRequirements: cmake, GNU make, zlib
 Config/Needs/website: pkgdown

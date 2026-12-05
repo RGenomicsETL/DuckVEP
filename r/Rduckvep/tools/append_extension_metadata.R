@@ -62,5 +62,6 @@ duckvep_append_extension_metadata(
   duckdb_platform = opts[["duckdb-platform"]],
   duckdb_version = opts[["duckdb-version"]],
   extension_version = opts[["extension-version"]],
-  abi_type = abi_type
+  abi_type = abi_type,
+  public_key_file = opts[["public-key-file"]]
 )

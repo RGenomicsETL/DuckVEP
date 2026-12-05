@@ -1,7 +1,7 @@
 library(tinytest)
 library(DBI)
 con <- dbConnect(duckdb::duckdb(shared_home = FALSE,
-  config = list(allow_unsigned_extensions = "true")))
+  config = Rduckvep::rduckvep_duckdb_config()))
 rduckvep_load(con)
 info <- "END=2008;REF=1;RL=3;RU=CAG;REPID=SNV_AND_STR"
 format <- "GT:SO:REPCN:REPCI"

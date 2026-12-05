@@ -1,7 +1,7 @@
 library(tinytest)
 library(DBI)
 con <- dbConnect(duckdb::duckdb(shared_home = FALSE,
-  config = list(allow_unsigned_extensions = "true")))
+  config = Rduckvep::rduckvep_duckdb_config()))
 rduckvep_load(con)
 dbExecute(con, "CREATE TEMP TABLE vcf_regions AS SELECT * FROM (VALUES
   (0::UINTEGER, 'chr1')) t(seq_region, seq_region_name)")
