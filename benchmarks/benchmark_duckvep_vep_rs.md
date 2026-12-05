@@ -66,22 +66,24 @@ vep-rs 1.1.0 median wall time (36.26M plain TSV rows).
 
 ## Capabilities and scope
 
-The HG002 timed run above exercises only the narrowest common
-denominator (unphased single-variant consequence classification on GTF
-transcripts). Outside that subset, DuckVEP implements the full VEP 116
-surface plus phased whole-coding haplotypes inside DuckDB:
+The HG002 timed run above exercises unphased single-variant consequence
+classification on GTF transcripts. Outside that common denominator,
+DuckVEP and `vep-rs` take different architectural approaches: `vep-rs`
+is a standalone drop-in VEP CLI with a built-in plugin catalog over
+local files, whereas DuckVEP is an in-database SQL relation and R
+package (`Rduckvep`) with phased whole-coding haplotypes, direct VEP
+cache reading, DuckDB VFS remote I/O, and arbitrary SQL composition:
 
-| Capability                                                                                 | DuckVEP 2.0.0                                                              | vep-rs 1.1.0   | Ensembl VEP 116 (Perl)                      |
-|--------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|----------------|---------------------------------------------|
-| HG002 VEP 116 adjudication (34.15M shared tuples)                                          | **1,628 / 1,630**                                                          | 2 / 1,630      | Oracle                                      |
-| Phased whole-coding haplotypes + compound HGVSc/HGVSp + `ejc50` NMD                        | **Yes** (`duckvep_haplotypes`, `duckvep_coding_calls`; Mutalyzer-verified) | No             | Haplosaurus (separate tool; no `ejc50` NMD) |
-| Independent-event HGVSc & HGVSp                                                            | **Yes** (358,074 / 358,074 exact vs VEP 116)                               | No             | Yes                                         |
-| RefSeq + RNA-edited transcripts + `--merged` caches                                        | **Yes** (`duckvep_vep_cache_transcripts`, single-model `--merged`)         | No             | Yes                                         |
-| Circular / mitochondrial (`MT`) lifted coordinates                                         | **Yes**                                                                    | Linear only    | Yes                                         |
-| Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`)                      | **Yes** (typed VCF / DuckHTS builders)                                     | Basic SV       | Yes                                         |
-| LOFTEE loss-of-function classification                                                     | **Yes** (`duckvep_lof_sql`)                                                | No             | Plugin                                      |
-| Regulatory & motif features                                                                | **Yes**                                                                    | No             | Yes                                         |
-| Composable SQL + DuckDB VFS (`httpfs`, `s3://`, `hf://`) + mmap snapshots + R (`Rduckvep`) | **Yes** (synced with DuckHTS 2.1.0)                                        | Standalone CLI | Standalone Perl CLI                         |
+| Capability                                                            | DuckVEP 2.0.0                                                                                                                                 | vep-rs 1.1.0                                                                                      | Ensembl VEP 116 (Perl)                                |
+|-----------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------|
+| HG002 VEP 116 adjudication (34.15M shared tuples)                     | **1,628 / 1,630**                                                                                                                             | 2 / 1,630                                                                                         | Oracle                                                |
+| Phased whole-coding haplotypes + compound HGVSc/HGVSp + `ejc50` NMD   | **Yes** (`duckvep_haplotypes`, `duckvep_coding_calls`; Mutalyzer-verified)                                                                    | No (`haplo` not carried)                                                                          | Separate `haplo` tool; no `ejc50` NMD                 |
+| Independent-event HGVSc & HGVSp                                       | **Yes** (358,074 / 358,074 exact vs VEP 116)                                                                                                  | Yes                                                                                               | Yes                                                   |
+| RefSeq + RNA-edited transcripts + `--merged` caches                   | **Direct** (`duckvep_vep_cache_transcripts`, single-model `--merged`, no conversion)                                                          | Converted Ensembl cache                                                                           | Yes                                                   |
+| Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`) | **Yes** (typed VCF/DuckHTS builders, breakend fusion SQL & structural HGVS)                                                                   | Yes                                                                                               | Yes                                                   |
+| Regulatory & motif features                                           | **Yes**                                                                                                                                       | Yes (`--regulatory` / GFF)                                                                        | Yes                                                   |
+| Plugins & LOFTEE                                                      | **SQL composition** (`duckvep_lof_sql` + arbitrary SQL joins to ClinVar, AlphaMissense, gnomAD, CADD, SpliceAI, etc.)                         | Built-in catalog (31+ plugins incl. LoFTEE) + C-ABI                                               | Perl plugins (87 in catalog)                          |
+| Execution model, remote I/O & output schemas                          | **In-DB SQL + R (`Rduckvep`)**; DuckDB VFS (`httpfs`, `s3://`, `hf://`, `https://`, secrets); arbitrary Parquet/table schemas; mmap snapshots | Standalone CLI; local files only (refuses URLs & `--database`); fixed-schema Parquet/TSV/VCF/JSON | Standalone Perl CLI; local or tabix URLs / Ensembl DB |
 
 ## Agreement
 
