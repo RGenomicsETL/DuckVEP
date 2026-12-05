@@ -1,6 +1,6 @@
 # Function reference
 
-The public SQL API for the **stable C API v1 build on released DuckDB 1.5.x**, grouped by task. This is the default build and the community-submission profile. The optional [v2 preview host](v2-host.md) has different model and haplotype staging workflows; its release/default-switch gate is separate.
+The public SQL API for **DuckVEP 2.0.0 on released DuckDB 2.0.x**, grouped by task. The stable C API v1 build is the default and the community-submission profile. The optional [v2 preview host](v2-host.md) has different model and haplotype staging workflows; its release/default-switch gate is separate.
 
 Start with the question you want to ask:
 

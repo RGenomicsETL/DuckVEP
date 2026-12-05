@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use DuckVEP or Rduckvep, please cite the software and the accompanying preprint."
+message: "If you use DuckVEP or Rduckvep, please cite this software."
 title: "DuckVEP: relation-first variant consequence and haplotype annotation in DuckDB"
 type: software
 authors:
@@ -19,9 +19,7 @@ keywords:
 abstract: >-
   DuckVEP is a DuckDB extension, and Rduckvep its R front end, for
   relation-first variant consequence and phased whole-haplotype annotation
-  against Ensembl transcript models, with executable conformance against
-  Ensembl VEP 116, bcftools csq, Haplosaurus and Mutalyzer.
-# Add once the Zenodo record is minted:
-# identifiers:
-#   - type: doi
-#     value: 10.5281/zenodo.XXXXXXX
+  against Ensembl and RefSeq transcript models. It reads VEP caches,
+  including transcript RNA edits, mapper coordinates and edited sequences.
+  Executable conformance compares results with Ensembl VEP 116,
+  bcftools csq, Haplosaurus and Mutalyzer.

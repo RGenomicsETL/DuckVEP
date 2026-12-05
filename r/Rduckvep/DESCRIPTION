@@ -3,10 +3,11 @@ Title: 'DuckDB' Variant Consequence and Haplotype Annotation
 Version: 2.0.0.0.1.0
 Authors@R: person("Sounkou Mahamane", "Toure", role = c("aut", "cre"), email = "sounkoutoure@gmail.com")
 Description: Builds and loads the bundled 'DuckVEP' extension for 'DuckDB', which predicts the
-    consequences of genomic variants on 'Ensembl' transcript models with SQL table functions.
-    Variants, transcript models and results are relations. The package provides wrappers that load
-    a model, annotate single variants in the manner of the 'Ensembl' Variant Effect Predictor
-    ('VEP') release 116, name them in Human Genome Variation Society ('HGVS') notation, and
+    consequences of genomic variants on 'Ensembl' and 'RefSeq' transcript models with SQL table functions.
+    It reads 'Ensembl' Variant Effect Predictor ('VEP') caches, including transcript RNA edits,
+    mapper coordinates and edited sequences. Variants, transcript models and results are relations. The package provides wrappers that load
+    a model, annotate single variants in the manner of 'VEP' release 116,
+    name them in Human Genome Variation Society ('HGVS') notation, and
     predict the joint consequences of phased variants on a haplotype.
 License: GPL (>= 2)
 URL: https://rgenomicsetl.github.io/DuckVEP/Rduckvep/, https://github.com/RGenomicsETL/DuckVEP
@@ -18,4 +19,5 @@ Imports: DBI, duckdb
 Suggests: tinytest, Rduckhts
 SystemRequirements: cmake, GNU make, zlib
 Config/Needs/website: pkgdown
-Config/roxygen2/version: 8.0.0
+Config/DuckVEP/Version: 2.0.0
+Config/roxygen2/version: 8.1.1

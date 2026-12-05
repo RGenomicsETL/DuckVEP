@@ -11,6 +11,7 @@ if [ ! -f "$extension/CMakeLists.txt" ]; then
   exit 1
 fi
 version="$("${R_HOME}/bin/Rscript" -e 'cat(as.character(utils::packageVersion("duckdb")))')"
+extension_version="$("${R_HOME}/bin/Rscript" -e 'cat(read.dcf("DESCRIPTION")[1L, "Config/DuckVEP/Version"])')"
 # rwasm invokes configure through emconfigure with an Emscripten compiler.
 wasm=no
 host_triplet=
@@ -73,7 +74,6 @@ else
   set --
 fi
 cmake -S "$build/source" -B "$build/build" -DEXTENSION_NAME=duckvep \
-  -DTARGET_DUCKDB_VERSION_MAJOR="${version%%.*}" \
   -DCMAKE_BUILD_TYPE=Release "$@"
 cmake --build "$build/build" --parallel 2
 case "$(uname -s)" in
@@ -88,5 +88,5 @@ mkdir -p "$(dirname "$artifact")"
 "${R_HOME}/bin/Rscript" tools/append_extension_metadata.R \
   --library-file "$library" --out-file "$artifact" \
   --extension-name duckvep --duckdb-platform "$platform" \
-  --duckdb-version "v1.2.0" --extension-version "v${version}" \
+  --duckdb-version "v1.2.0" --extension-version "v${extension_version}" \
   --abi-type C_STRUCT
