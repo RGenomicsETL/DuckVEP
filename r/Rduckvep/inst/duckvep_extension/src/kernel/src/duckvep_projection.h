@@ -117,6 +117,8 @@ typedef struct duckvep_transcript_allele_view {
     uint8_t  variant_kind;
     uint8_t  sv_type;
     uint8_t  copy_change;
+    /* Bit i set: REF byte i was read from VEP's spliced_seq (i < 512). */
+    uint64_t spliced_mask[8];
 } duckvep_transcript_allele_view_t;
 
 /* Builds `view` over caller-owned `bytes` (`bytes_cap` at least REF plus ALT
@@ -141,7 +143,7 @@ int duckvep_project_transcript_alleles(
  * (_get_alternate_cds). With an unedited spliced_seq that reference codon is
  * not the stored CDS. This writes `pool_out`, a copy of `sequences` whose CDS
  * of transcript `tx_idx` is the stored CDS with every coding base of the
- * view's REF inside the event feature span replaced (an insertion has none), into `cds` (`cds_cap` bytes). `cds_offset` and
+ * view's REF read from VEP's spliced_seq replaced (an insertion has none), into `cds` (`cds_cap` bytes). `cds_offset` and
  * `cds_length` are writable [transcript_count] arrays holding zero; entry
  * `tx_idx` is set and must be reset to zero after use. The derived
  * first-stop cache is dropped. Returns 1 when the CDS changed, 0 otherwise

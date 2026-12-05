@@ -4,8 +4,9 @@
 -- vep_cache_rna_check with cdna_eq, cds_eq or bounds_eq false, except for the
 -- class start_in_insertion: the cache's coding start lies in bases that an RNA
 -- insertion adds before the first genomic base of the cDNA, which the model's
--- raw-cDNA coding authority cannot express. Those transcripts keep the CDS of
--- the genome and are listed by the build.
+-- raw-cDNA coding authority cannot express. scripts/build_cache_model.R
+-- withholds those transcripts' coding sequences (sequence_withheld_reason =
+-- 'rna_edit') and lists them.
 --
 -- The model holds the unedited cDNA and the edit list; the edited cDNA is the
 -- unedited one with each edit [cdna_start, cdna_end] replaced by its
@@ -58,7 +59,7 @@ SELECT t.transcript_index, t.transcript_stable_id, t.sequence_withheld_reason,
        t.rna_cds_cdna_start, t.rna_cds_cdna_end, c.cdna_coding_start, c.cdna_coding_end, l.inserted,
        length(CAST(t.cds_sequence AS VARCHAR)) AS model_cds_length, length(c.translateable_seq) AS cache_cds_length
 FROM model_transcripts t
-JOIN vep_cache c ON c.transcript_id = t.source_transcript_id
+JOIN cache_transcripts c ON c.model_tx_id = t.source_transcript_id
 LEFT JOIN edited e USING (transcript_index)
 LEFT JOIN leading_insertions l USING (transcript_index)
 WHERE (t.transcript_flags & 256) != 0;

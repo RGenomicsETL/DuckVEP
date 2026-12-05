@@ -11,6 +11,7 @@ if [ ! -f "$extension/CMakeLists.txt" ]; then
   exit 1
 fi
 version="$("${R_HOME}/bin/Rscript" -e 'cat(as.character(utils::packageVersion("duckdb")))')"
+extension_version="$("${R_HOME}/bin/Rscript" -e 'cat(read.dcf("DESCRIPTION")[1L, "Config/DuckVEP/Version"])')"
 # R CMD config selects the Rtools compiler and its platform-specific flags.
 cc=$("${R_HOME}/bin/R" CMD config CC)
 cc=${cc%% *}
@@ -53,5 +54,5 @@ mkdir -p "$(dirname "$artifact")"
 "${R_HOME}/bin/Rscript" tools/append_extension_metadata.R \
   --library-file "$build/build/libduckvep.dll" --out-file "$artifact" \
   --extension-name duckvep --duckdb-platform "$platform" \
-  --duckdb-version "v1.2.0" --extension-version "v${version}" \
+  --duckdb-version "v1.2.0" --extension-version "v${extension_version}" \
   --abi-type C_STRUCT

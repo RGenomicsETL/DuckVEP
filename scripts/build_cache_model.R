@@ -9,10 +9,10 @@
 # scripts/vep_cache_core_input.sql presents the cache as the core schema that
 # the duckvep_ensembl_*_sql builders read. For a transcript with RNA edits the
 # cache holds the edited cDNA, CDS and coding bounds that VEP uses; the
-# builder checks the model against them and stops on a difference, except
-# for a CDS that starts in bases a 5' RNA insertion adds, which the model
-# cannot express: that transcript keeps the genomic CDS and is listed. The
-# receipt's source SHA-256 is the SHA-256 of the manifest of region files
+# builder checks the model against them and stops on a difference. A transcript
+# whose CDS starts in bases a 5' RNA insertion adds has its coding sequence
+# withheld (sequence_withheld_reason = 'rna_edit') and is listed by the build.
+# The receipt's source SHA-256 is the SHA-256 of the manifest of region files
 # (relative path and SHA-256, one per line, sorted by path).
 suppressPackageStartupMessages({
   library(DBI)
@@ -64,6 +64,13 @@ run("CREATE TABLE model_regions AS FROM query(duckvep_ensembl_regions_sql(",
     "'core_input', 'reference_chunks', ", q(args[[6L]]), "))")
 run("CREATE TABLE model_transcripts AS FROM query(duckvep_ensembl_transcripts_sql(",
     "'core_input', 'reference_chunks', ", q(args[[6L]]), "))")
+# Record the transcript source ('Ensembl' or 'RefSeq') on model_transcripts so
+# queries joining model_transcripts retain provenance on merged models.
+default_source <- if (selection == "ensembl") "'Ensembl'" else if (selection == "refseq") "'RefSeq'" else "NULL::VARCHAR"
+run("ALTER TABLE model_transcripts ADD COLUMN transcript_source VARCHAR")
+run("UPDATE model_transcripts t ",
+    "SET transcript_source = coalesce(c.source_cache, ", default_source, ") ",
+    "FROM cache_transcripts c WHERE c.model_tx_id = t.source_transcript_id")
 # The edit programme of the transcripts flagged DUCKVEP_TX_RNA_EDIT (bit 8),
 # applied by the loader to their unedited cDNA.
 edited <- dbGetQuery(con, "SELECT count(*) AS n FROM model_transcripts WHERE (transcript_flags & 256) != 0")$n
@@ -74,11 +81,14 @@ if (edited > 0) {
   # failed, or never attempted) gets the unedited Transcript::spliced_seq at
   # run time: DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ (bit 19).
   run("UPDATE model_transcripts SET transcript_flags = transcript_flags | 524288 ",
-      "WHERE (transcript_flags & 256) != 0 AND transcript_stable_id IN ",
-      "(SELECT stable_id FROM vep_cache WHERE spliced_seq IS NULL)")
+      "WHERE (transcript_flags & 256) != 0 AND source_transcript_id IN ",
+      "(SELECT model_tx_id FROM cache_transcripts WHERE spliced_seq IS NULL)")
 }
 # The edited cDNA, CDS and coding bounds of every modelled RNA-edited
 # transcript must be the ones VEP serialised; see vep_cache_rna_check.sql.
+# Transcripts whose cached CDS starts inside a 5' RNA insertion cannot be
+# expressed under the raw-cDNA coding authority, so their coding sequences are
+# withheld before the model receipt is recorded.
 if (edited > 0) {
   run(paste(readLines(file.path(script_dir, "vep_cache_rna_check.sql"), warn = FALSE), collapse = "\n"))
   rna_check <- dbGetQuery(con, "FROM vep_cache_rna_check")
@@ -88,11 +98,23 @@ if (edited > 0) {
     print(utils::head(bad, 20L))
     stop(nrow(bad), " RNA-edited transcripts differ from the cache", call. = FALSE)
   }
-  kept <- rna_check[rna_check$start_in_insertion, ]
-  cat(nrow(rna_check) - nrow(kept), "RNA-edited transcripts match the cache;", nrow(kept),
-      "start their cache CDS in a 5' RNA insertion and keep the genomic CDS:\n")
-  print(kept[, c("transcript_stable_id", "cdna_coding_start", "cdna_coding_end", "inserted",
-                 "model_cds_length", "cache_cds_length")], row.names = FALSE)
+  withheld <- rna_check[rna_check$start_in_insertion, ]
+  if (nrow(withheld)) {
+    run("UPDATE model_transcripts ",
+        "SET cds_sequence = NULL, codon_table = NULL, ",
+        "pre_cds_sequence = NULL, post_cds_sequence = NULL, ",
+        "rna_cds_cdna_start = NULL, rna_cds_cdna_end = NULL, ",
+        "rna_codon_table = NULL, ",
+        "peptide_edits = []::STRUCT(protein_position UINTEGER, alternate_amino_acid VARCHAR, edit_code VARCHAR)[], ",
+        "sequence_withheld_reason = coalesce(sequence_withheld_reason, 'rna_edit') ",
+        "WHERE transcript_index IN (SELECT transcript_index FROM vep_cache_rna_check WHERE start_in_insertion)")
+  }
+  cat(nrow(rna_check) - nrow(withheld), "RNA-edited transcripts match the cache;", nrow(withheld),
+      "start their cache CDS in a 5' RNA insertion and have their coding sequence withheld:\n")
+  if (nrow(withheld)) {
+    print(withheld[, c("transcript_stable_id", "cdna_coding_start", "cdna_coding_end", "inserted",
+                       "model_cds_length", "cache_cds_length")], row.names = FALSE)
+  }
 }
 filter <- paste0("VEP cache ", basename(cache_dir), " transcripts=", selection,
                  "; stable_id present; FASTA regions")
@@ -102,6 +124,7 @@ run("CREATE TABLE model_receipt AS FROM query(duckvep_model_receipt_sql(",
 run("DROP TABLE reference_chunks")
 run("DROP TABLE cache_assembly")
 run("DROP TABLE cache_regions")
+run("DROP TABLE cache_transcripts")
 run("DROP TABLE cache_coding_bounds")
 run("DROP TABLE vep_cache")
 run("DROP SCHEMA core_input CASCADE")

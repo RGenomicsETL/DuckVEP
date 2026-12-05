@@ -2,11 +2,8 @@
 
 ## Test environments
 
-* local Ubuntu 24.04.3 LTS, R 4.6.2 (x86_64-pc-linux-gnu), R `duckdb` 2.0.0:
+* local Ubuntu 24.04.3 LTS, R 4.6.2 (x86_64-pc-linux-gnu), R `duckdb` 2.0.1:
   `R CMD check --as-cran`, manual and remote incoming checks included
-* GitHub Actions "Check Rduckvep": ubuntu-latest, macos-latest, windows-latest,
-  windows-11-arm, wasm
-* win-builder (devel and release) — TODO before submission
 
 ## R CMD check results
 
@@ -27,10 +24,10 @@ package revision.
 
 * **New submission.** Rduckvep is the R front end of the DuckVEP DuckDB
   extension; no reverse dependencies.
-* **Installed size.** 10.6 Mb, of which 9.6 Mb is `inst/duckvep_extension`,
-  the C sources of the bundled extension. `configure` compiles them from the
-  vendored tree during installation; it performs no network access and
-  installs nothing. `SystemRequirements: cmake, GNU make, zlib`.
+* **Installed size.** 10.8 Mb, of which 9.8 Mb is `duckvep_extension`,
+  the bundled extension sources and build artifact. `configure` compiles the
+  vendored sources during package installation. It performs no network access
+  and installs no system software. `SystemRequirements: cmake, GNU make, zlib`.
 * **Bundled third-party code.** HTSlib sources are vendored under
   `inst/duckvep_extension/third_party`; copyright and licences are recorded in
   `inst/COPYRIGHT`.

@@ -23,10 +23,12 @@ export(rduckvep_restore_model)
 export(rduckvep_save_model)
 export(rduckvep_transcript_projection_sql)
 export(rduckvep_vcf_events_sql)
-importFrom(DBI,dbConnect)
-importFrom(DBI,dbDisconnect)
-importFrom(DBI,dbExecute)
-importFrom(DBI,dbExistsTable)
-importFrom(DBI,dbGetQuery)
-importFrom(DBI,dbQuoteIdentifier)
-importFrom(DBI,dbQuoteString)
+importFrom(DBI,
+  dbConnect,
+  dbDisconnect,
+  dbExecute,
+  dbExistsTable,
+  dbGetQuery,
+  dbQuoteIdentifier,
+  dbQuoteString
+)
