@@ -64,6 +64,13 @@ run("CREATE TABLE model_regions AS FROM query(duckvep_ensembl_regions_sql(",
     "'core_input', 'reference_chunks', ", q(args[[6L]]), "))")
 run("CREATE TABLE model_transcripts AS FROM query(duckvep_ensembl_transcripts_sql(",
     "'core_input', 'reference_chunks', ", q(args[[6L]]), "))")
+# Record the transcript source ('Ensembl' or 'RefSeq') on model_transcripts so
+# queries joining model_transcripts retain provenance on merged models.
+default_source <- if (selection == "ensembl") "'Ensembl'" else if (selection == "refseq") "'RefSeq'" else "NULL::VARCHAR"
+run("ALTER TABLE model_transcripts ADD COLUMN transcript_source VARCHAR")
+run("UPDATE model_transcripts t ",
+    "SET transcript_source = coalesce(c.source_cache, ", default_source, ") ",
+    "FROM cache_transcripts c WHERE c.model_tx_id = t.source_transcript_id")
 # The edit programme of the transcripts flagged DUCKVEP_TX_RNA_EDIT (bit 8),
 # applied by the loader to their unedited cDNA.
 edited <- dbGetQuery(con, "SELECT count(*) AS n FROM model_transcripts WHERE (transcript_flags & 256) != 0")$n
@@ -74,8 +81,8 @@ if (edited > 0) {
   # failed, or never attempted) gets the unedited Transcript::spliced_seq at
   # run time: DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ (bit 19).
   run("UPDATE model_transcripts SET transcript_flags = transcript_flags | 524288 ",
-      "WHERE (transcript_flags & 256) != 0 AND transcript_stable_id IN ",
-      "(SELECT stable_id FROM vep_cache WHERE spliced_seq IS NULL)")
+      "WHERE (transcript_flags & 256) != 0 AND source_transcript_id IN ",
+      "(SELECT model_tx_id FROM cache_transcripts WHERE spliced_seq IS NULL)")
 }
 # The edited cDNA, CDS and coding bounds of every modelled RNA-edited
 # transcript must be the ones VEP serialised; see vep_cache_rna_check.sql.
@@ -117,6 +124,7 @@ run("CREATE TABLE model_receipt AS FROM query(duckvep_model_receipt_sql(",
 run("DROP TABLE reference_chunks")
 run("DROP TABLE cache_assembly")
 run("DROP TABLE cache_regions")
+run("DROP TABLE cache_transcripts")
 run("DROP TABLE cache_coding_bounds")
 run("DROP TABLE vep_cache")
 run("DROP SCHEMA core_input CASCADE")
