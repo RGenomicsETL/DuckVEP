@@ -1,0 +1,43 @@
+# Completed mitochondrial stops use Mapper::map_insert gap coordinates.
+# A T -> TAA RNA edit adds two cDNA bases at the terminal coding base.
+# Insertions at that gap replace the added bases in VEP's alternate CDS.
+
+require duckvep
+
+statement ok
+CREATE TABLE stop_dna AS SELECT * FROM (VALUES ('stop_f', 'ATGAAAT'), ('stop_r', 'ATTTCAT'), ('stop_control', 'ATGAAATAA')) d(name, dna);
+
+statement ok
+COPY (SELECT line FROM (SELECT row_number() OVER () ord, name, dna FROM stop_dna) d CROSS JOIN LATERAL (VALUES (0, '>' || name), (1, repeat('C', 1000) || dna || repeat('C', 1000))) l(part, line) ORDER BY ord, part) TO '__TEST_DIR__/rna_mt_stop.fa' (HEADER false, QUOTE '');
+
+statement ok
+COPY (SELECT name, 2000 + length(dna), coalesce(sum(2003 + length(name) + length(dna)) OVER (ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0)::BIGINT + length(name) + 2, 2000 + length(dna), 2001 + length(dna) FROM stop_dna) TO '__TEST_DIR__/rna_mt_stop.fa.fai' (HEADER false, DELIMITER '\t', QUOTE '');
+
+statement ok
+CREATE TABLE regions AS SELECT (row_number() OVER () - 1)::UINTEGER seq_region, (2000 + length(dna))::UBIGINT sequence_length, name AS seq_region_name FROM stop_dna;
+
+statement ok
+CREATE TABLE tx AS SELECT r.seq_region AS transcript_index, r.seq_region, 1001::UBIGINT transcript_start, (1000 + length(d.dna))::UBIGINT transcript_end, (CASE WHEN name = 'stop_r' THEN -1 ELSE 1 END)::TINYINT strand, r.seq_region gene_index, (CASE WHEN name = 'stop_control' THEN 3 ELSE 524547 END)::UBIGINT transcript_flags, 1001::UBIGINT cds_start, (1000 + length(d.dna))::UBIGINT cds_end, 'ATGAAATAA'::BLOB cds_sequence, 2::UTINYINT codon_table, ''::BLOB pre_cds_sequence, ''::BLOB post_cds_sequence, (CASE WHEN name = 'stop_control' THEN 'ATGAAATAA' ELSE 'ATGAAAT' END)::BLOB cdna_sequence, 1::UBIGINT rna_cds_cdna_start, length(d.dna)::UBIGINT rna_cds_cdna_end, 2::UTINYINT rna_codon_table FROM regions r JOIN stop_dna d ON r.seq_region_name = d.name ORDER BY r.seq_region;
+
+statement ok
+CREATE TABLE ex AS SELECT transcript_index, transcript_start exon_start, transcript_end exon_end, 1::UBIGINT exon_cdna_start, (transcript_end - transcript_start + 1)::UBIGINT exon_cdna_end, 0::TINYINT phase, 0::TINYINT end_phase FROM tx;
+
+statement ok
+CREATE TABLE ed AS SELECT transcript_index, 7::UINTEGER cdna_start, 7::UINTEGER cdna_end, 'T'::VARCHAR expected_substrate, 'TAA'::VARCHAR alternate_sequence, 'replacement'::VARCHAR operation_kind, 'Ensembl116:_rna_edit'::VARCHAR programme_name, 'transcript_attrib:SeqEdit'::VARCHAR evidence_name, 0::UTINYINT boundary_overrides FROM tx WHERE transcript_index < 2;
+
+query I
+SELECT loaded FROM duckvep_model_load('mt_stop', 'SELECT * FROM regions', 'SELECT * FROM tx', 'SELECT * FROM ex', reference_fasta := '__TEST_DIR__/rna_mt_stop.fa', rna_edit_query := 'SELECT * FROM ed');
+----
+1
+
+statement ok
+CREATE TABLE ev AS SELECT i::UBIGINT event_index, s::UINTEGER seq_region, p::UBIGINT AS position, r reference, a alternate, NULL::UBIGINT end_position, NULL::VARCHAR structural_type, NULL::VARCHAR copy_change, NULL::UINTEGER mate_seq_region, NULL::UBIGINT mate_position FROM (VALUES (1,0,1006,'A','ACAC'), (2,0,1006,'A','ACT'), (3,1,1001,'A','AGTG'), (4,1,1001,'A','AAG'), (5,2,1006,'A','ACAC')) v(i,s,p,r,a);
+
+query ITTT
+SELECT event_index, consequence, protein_hgvs, duckvep_status FROM query(duckvep_annotate_sql('ev', 'mt_stop', struct_pack(hgvs := true, rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
+----
+1	frameshift_variant&stop_lost	p.Ter3HisfsTer?	supported
+2	coding_sequence_variant	p.Ter3Leu	supported
+3	frameshift_variant&stop_lost	p.Ter3HisfsTer?	supported
+4	coding_sequence_variant	p.Ter3Leu	supported
+5	inframe_insertion	NULL	supported

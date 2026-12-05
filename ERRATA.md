@@ -514,6 +514,35 @@ feature reference allele is read from the edited cDNA. HGVSp frameshift and
 extension descriptions, which VEP builds from the cached edited peptide, still
 differ on these transcripts.
 
+### Insertions beside an RNA-completed stop codon
+
+**Classification: VEP 116 compatibility behavior, traced in the installed
+VEP 116.0 source and checked against the RefSeq mitochondrial corpus.**
+
+A length-increasing RNA edit can complete a terminal genomic `T` or `TA` as
+`TAA`. `Mapper::map_insert` (`Mapper.pm` lines 489–560) maps both insertion
+flanks. At the added cDNA gap, their combined coordinates form a non-empty
+interval. `TranscriptVariationAllele::_get_alternate_cds` (lines 2389–2463)
+replaces that interval with the insertion allele. An uploaded 3 bp insertion
+can therefore change the CDS length by 1 or 2 bp.
+
+VEP applies the reference TVA allele to the edited CDS in the same way.
+When `spliced_seq` is rebuilt without RNA edits, its reference allele can be
+shorter than the mapped interval. The local reference peptide is then `X`,
+although the cached transcript translation ends in `*`. The `frameshift`
+and `stop_lost` predicates (`VariationEffect.pm` lines 1236–1360 and
+1536–1585) use the local reference peptide. HGVS protein descriptions use
+the stored translation.
+
+For example, `MT:9989 T>TCAC` on COX3 maps to CDS 784–785. VEP replaces
+those two bases with `CAC` and reports `frameshift_variant&stop_lost`, not
+an in-frame insertion. The behavior is the
+`DUCKVEP_COMPAT_RNA_EDIT_INSERTION_REPLACES_GAP` entry of the
+[compatibility policy](src/kernel/src/duckvep_compat.h). It applies at the
+terminal coding gap of transcripts marked
+`DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ`. Physical variant projection and
+non-RNA-edited transcripts retain their original semantics.
+
 ### The protein range of a start-lost in-frame deletion
 
 **Classification: VEP 116 output convention, reproduced on chromosome 18 against the
