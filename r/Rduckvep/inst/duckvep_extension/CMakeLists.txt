@@ -55,6 +55,8 @@ set(EXTENSION_SOURCES
     src/duckvep_ensembl.c
     src/duckvep_haplotype_sql.c
     src/duckvep_coding_calls.c
+    src/duckvep_file_access.c
+    src/duckvep_fs_hfile.c
     src/duckvep_vep_cache.c
     src/duckvep_model.c
     src/duckvep_phase_sql.c

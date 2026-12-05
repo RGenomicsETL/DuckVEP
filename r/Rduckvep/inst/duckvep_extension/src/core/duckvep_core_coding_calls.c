@@ -39,6 +39,7 @@ struct duckvep_cc_plan {
     char *path;
     cc_region_t *regions;   /* sorted by name */
     size_t region_count;
+    int block_size;
 };
 
 typedef struct { uint32_t transcript, alt_index, alt_offset, alt_length; } cc_pair_t;
@@ -76,6 +77,10 @@ struct duckvep_cc_reader {
 static int cc_region_compare(const void *left, const void *right) {
     const cc_region_t *a = left, *b = right;
     return strcmp(a->name, b->name);
+}
+
+void duckvep_cc_plan_set_block_size(duckvep_cc_plan_t *p, int block_size) {
+    if (p) p->block_size = block_size;
 }
 
 void duckvep_cc_plan_destroy(duckvep_cc_plan_t *p) {
@@ -171,6 +176,8 @@ static int cc_open(duckvep_cc_reader_t *s, char *error, size_t error_size) {
         snprintf(error, error_size, CC "cannot open '%s'%s%s", s->bind->path, errno ? ": " : "", errno ? strerror(errno) : "");
         return 0;
     }
+    if (s->bind->block_size > 0)
+        (void)hts_set_opt(s->fp, HTS_OPT_BLOCK_SIZE, s->bind->block_size);
     const htsFormat *format = hts_get_format(s->fp);
     if (!format || (format->format != vcf && format->format != bcf)) {
         snprintf(error, error_size, CC "'%s' is not a VCF or BCF file", s->bind->path);

@@ -75,7 +75,7 @@ An Ensembl release is compiled once into an immutable, resident transcript model
 
 Prebuilt human models are published in the [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset on Hugging Face; its card gives the load queries for [`duckvep_model_load`](#duckvep_model_load).
 
-A model can also be built from a VEP cache: [`duckvep_vep_cache_transcripts`](#duckvep_vep_cache_transcripts) reads the cache, `scripts/vep_cache_core_input.sql` presents it as the core schema that the builders read, and `scripts/build_cache_model.R` runs the build.
+A model can also be built from a VEP cache: [`duckvep_vep_cache_transcripts`](#duckvep_vep_cache_transcripts) reads the cache, `scripts/vep_cache_core_input.sql` presents it as the core schema that the builders read, and `scripts/build_cache_model.R` runs the build (`--transcripts ensembl`, `--transcripts refseq`, or `--transcripts merged` for a single Ensembl + RefSeq merged model carrying `transcript_source` in `transcript_metadata`).
 
 <a id="duckvep_vep_cache_transcripts"></a>
 
@@ -1093,6 +1093,24 @@ Returns: `STRUCT(mate_chrom VARCHAR, mate_position UBIGINT, local_join_after BOO
 ```sql
 SELECT alt, TRY(duckvep_breakend_geometry(alt)) AS geometry
 FROM (VALUES ('A[chr2:321682['), ('.A'), ('<DEL>'), ('N[1:5')) t(alt);
+```
+
+---
+
+## File access and DuckDB VFS
+
+DuckVEP reads external files through HTSlib or POSIX by default (`duckvep_file_system = 'htslib'`), or through DuckDB's virtual file system (`duckvep_file_system = 'duckdb'`, matching DuckHTS 2.1.0). Routing through DuckDB's VFS enables `httpfs`, `s3://`, `hf://`, `https://`, and DuckDB secrets for reference FASTA files (`.fa` / `.fa.fai` / `.fa.gzi`), VCF/BCF inputs in [`duckvep_coding_calls`](#duckvep_coding_calls), model snapshots in [`duckvep_model_restore`](#duckvep_model_restore), and VEP cache region files in [`duckvep_vep_cache_transcripts`](#duckvep_vep_cache_transcripts).
+
+| Setting | Default | Values | Effect |
+| --- | --- | --- | --- |
+| `duckvep_file_system` | `'htslib'` | `'htslib'`, `'duckdb'` | Selects whether HTSlib/local I/O or DuckDB's VFS reads FASTA, VCF/BCF, snapshot, and cache shard files. A model loaded with `duckvep_file_system = 'duckdb'` requires `'duckdb'` during HGVS reads. |
+| `duckvep_remote_block_size` | `0` | `0` or `131072..268435456` | Optional HTSlib stream block size in bytes for `duckvep_coding_calls` (`0` uses the automatic default). |
+
+All file-reading and snapshot-writing surfaces honor DuckDB's `enable_external_access` configuration: setting `SET enable_external_access = false` refuses `duckvep_model_save`, `duckvep_model_restore`, `duckvep_coding_calls`, `duckvep_vep_cache_transcripts`, and `duckvep_model_load(..., reference_fasta := ...)` under both `'htslib'` and `'duckdb'`.
+
+```sql
+SELECT current_setting('duckvep_file_system') AS fs,
+       current_setting('duckvep_remote_block_size') AS block_size;
 ```
 
 ---

@@ -2,11 +2,17 @@
 
 The first release.
 
-## RefSeq transcripts, RNA edits and the VEP cache reader
+## RefSeq transcripts, merged caches, RNA edits and the VEP cache reader
 
 - `duckvep_vep_cache_transcripts(directory, transcripts := ...)` reads the transcripts of a VEP cache directory with their exons, mapper pairs, attributes and edited sequences. `'refseq'` and `'merged'` apply the transcript selection of VEP `--refseq` and `--merged`.
-- `scripts/build_cache_model.R` builds a model from a cache and a reference FASTA, with `scripts/vep_cache_core_input.sql` presenting the cache to the `duckvep_ensembl_*_sql` builders. `scripts/vep_cache_rna_check.sql` compares each modelled RNA-edited transcript with the cache and stops the build on a difference.
+- `scripts/build_cache_model.R` builds a model from an Ensembl, RefSeq, or `--merged` cache (`--transcripts ensembl|refseq|merged`) and a reference FASTA, with `scripts/vep_cache_core_input.sql` presenting the cache to the `duckvep_ensembl_*_sql` builders and carrying `transcript_source` (`ensembl` / `refseq`) on merged models. `scripts/vep_cache_rna_check.sql` compares each modelled RNA-edited transcript with the cache and stops the build on a difference.
 - Transcripts carry RNA edits (substitutions, insertions, deletions and replacements) as segments split at the edits, as VEP's `TranscriptMapper` builds them. Consequences, HGVSc and HGVSp are computed on the edited transcript. `benchmarks/data/human_refseq_grch38_sources.md` gives the GRCh38 RefSeq pins, build commands and RNA-edit census.
+
+## DuckDB VFS support and external-access guards
+
+- The v1 host targets stable DuckDB C API `v1.5.6` (loading on DuckDB `1.5.6` and `2.0.0+`), synchronized with DuckHTS `2.1.0`.
+- Session settings `duckvep_file_system` (`'htslib'` default or `'duckdb'`) and `duckvep_remote_block_size` (`0` or `131072..268435456` bytes) route HTSlib FASTA/VCF/BCF/cache-shard reads and `duckvep_model_restore` snapshot reads through DuckDB's virtual file system (`duckvepfs:` hFILE backend), enabling `httpfs`, `s3://`, `hf://`, `https://`, and DuckDB secrets.
+- `duckvep_model_save`, `duckvep_model_restore`, `duckvep_coding_calls`, `duckvep_vep_cache_transcripts`, and `duckvep_model_load(..., reference_fasta := ...)` honor DuckDB's `enable_external_access` setting under both `'htslib'` and `'duckdb'`.
 
 ## Model and benchmark-input publication
 

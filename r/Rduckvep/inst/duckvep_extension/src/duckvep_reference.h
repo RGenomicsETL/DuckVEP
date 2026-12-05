@@ -21,10 +21,13 @@ typedef struct duckvep_reference_reader {
     uint64_t htslib_reserved;
     uint32_t start1;
     uint16_t chrom_id;
+    int opened_via_vfs;
 } duckvep_reference_reader_t;
 
 /* Releases the faidx handle and its budget reservation. Idempotent. */
 void duckvep_reference_reader_close(duckvep_reference_reader_t *reader);
+
+struct duckvep_reference_vfs;
 
 /* Initialization owns one mutable faidx handle. The pinned model and supplied
  * byte span are borrowed and must outlive the reader. Teardown destroys fai;
@@ -32,6 +35,10 @@ void duckvep_reference_reader_close(duckvep_reference_reader_t *reader);
 int duckvep_reference_reader_init(duckvep_reference_reader_t *reader,
     const struct duckvep_owned_model *model, char *bases, size_t capacity,
     char *error, size_t error_size);
+
+int duckvep_reference_reader_init_vfs(duckvep_reference_reader_t *reader,
+    const struct duckvep_owned_model *model, char *bases, size_t capacity,
+    const struct duckvep_reference_vfs *vfs, char *error, size_t error_size);
 
 /* No first-party allocation, resizing or freeing. A miss overwrites the fixed
  * byte span. Views expire at the next miss. The exact VEP shift slice is kept

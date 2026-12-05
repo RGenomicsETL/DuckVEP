@@ -6,6 +6,7 @@
 
 #include "duckdb_extension.h"
 #include "core/duckvep_core_model.h"
+#include "duckvep_file_access.h"
 DUCKDB_EXTENSION_EXTERN
 #include "duckvep_list.h"
 
@@ -53,6 +54,16 @@ duckvep_h_string_wellformed(duckdb_vector vector, size_t row)
 	column.data = duckdb_vector_get_data(vector);
 	column.validity = duckdb_vector_get_validity(vector);
 	return duckvep_col_string_wellformed(&column, row);
+}
+
+static inline const duckvep_reference_vfs_t *
+duckvep_h_reference_vfs(duckvep_h_info info, duckvep_reference_vfs_t *storage)
+{
+	const duckvep_file_access_t *access =
+	    (const duckvep_file_access_t *)duckdb_scalar_function_get_state(info);
+	if (access != NULL && duckvep_file_access_reference_vfs(access, storage))
+		return storage;
+	return NULL;
 }
 
 #endif

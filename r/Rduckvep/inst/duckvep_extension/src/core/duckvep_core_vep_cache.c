@@ -164,6 +164,9 @@ struct duckvep_vc_plan {
     vc_file_t *files;
     size_t file_count;
     int selection;
+    const void *route_ctx;
+    char *(*route_path)(const void *ctx, const char *path);
+    void (*free_path)(const void *ctx, char *path);
 };
 
 static int vc_grow(void **array, size_t *capacity, size_t need, size_t width) {
@@ -629,12 +632,32 @@ static const vc_node_t *vc_deref(const vc_node_t *node) {
 
 /* ---- region files ----------------------------------------------------------------------------------------- */
 
+void duckvep_vc_plan_set_path_router(duckvep_vc_plan_t *plan, const void *ctx,
+                                     char *(*route_path)(const void *ctx, const char *path),
+                                     void (*free_path)(const void *ctx, char *path)) {
+    if (!plan) return;
+    plan->route_ctx = ctx;
+    plan->route_path = route_path;
+    plan->free_path = free_path;
+}
+
 static int vc_read_file(duckvep_vc_reader_t *r, char *error, size_t error_size) {
     int level = hts_get_log_level();
+    char *routed = NULL;
+    const char *open_path = r->file->path;
+    if (r->plan && r->plan->route_path) {
+        routed = r->plan->route_path(r->plan->route_ctx, r->file->path);
+        if (!routed) {
+            snprintf(error, error_size, VC "out of memory routing region file '%s'", r->file->name);
+            return 0;
+        }
+        open_path = routed;
+    }
     hts_set_log_level(HTS_LOG_OFF);
     errno = 0;
-    BGZF *fp = bgzf_open(r->file->path, "r");
+    BGZF *fp = bgzf_open(open_path, "r");
     hts_set_log_level(level);
+    if (routed && r->plan->free_path) r->plan->free_path(r->plan->route_ctx, routed);
     if (!fp) {
         snprintf(error, error_size, VC "cannot open region file '%s'%s%s", r->file->path, errno ? ": " : "",
                  errno ? strerror(errno) : "");

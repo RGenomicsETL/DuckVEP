@@ -6,12 +6,12 @@ DuckVEP has two independently built hosts for DuckDB's C APIs. **The stable C AP
 
 | | v1 host | v2 host |
 | --- | --- | --- |
-| Extension API | `v1.2.0` | unstable v2 API, footer ABI `C_STRUCT_UNSTABLE`, DuckDB `v2.0.0` |
+| Extension API | `v1.5.6` | unstable v2 API, footer ABI `C_STRUCT_UNSTABLE`, DuckDB `v2.0.0` |
 | Build | `make release` | `make release_v2` |
 | Artifact | `build/release/duckvep.duckdb_extension` | `build/release_v2/duckvep.duckdb_extension` |
 | Headers | `duckdb_capi/` | pinned `duckdb_capi_v2/` |
 
-The R package builds the v1 host and stamps it with the stable `v1.2.0` footer. If an exact-version artifact is absent, the loader can select a stable-v1 artifact for the same platform. DuckDB verifies compatibility when it loads the artifact. The native v2 host is version-locked and is not used as this fallback.
+The R package builds the v1 host and stamps it with the stable `v1.5.6` footer. If an exact-version artifact is absent, the loader can select a stable-v1 artifact for the same platform. DuckDB verifies compatibility when it loads the artifact. The native v2 host is version-locked and is not used as this fallback.
 
 `host_v2/` is a separate CMake project. A v1 build does not compile or link its sources. Both hosts compile the host-neutral implementation in `src/kernel/` and `src/core/`; the v1 adapter is in `src/`, and the v2 adapter is in `host_v2/`. The adapters translate DuckDB vectors and callbacks to the shared row logic and write host-specific results.
 
