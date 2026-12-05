@@ -142,19 +142,27 @@ table {
   border-color: var(--site-line);
   display: block;
   font-size: 0.92rem;
+  margin: 1.25rem 0;
   max-width: 100%;
   overflow-x: auto;
 }
 
 thead th {
   background: var(--site-surface);
+  border-bottom: 2px solid var(--site-line);
+  font-weight: 650;
   text-align: left;
+  white-space: nowrap;
+}
+
+tbody tr:nth-child(even) {
+  background: #fafbfd;
 }
 
 th,
 td {
   border-bottom: 1px solid var(--site-line);
-  padding: 0.35rem 0.7rem;
+  padding: 0.42rem 0.75rem;
   vertical-align: top;
 }
 
@@ -169,8 +177,17 @@ tbody td:first-child strong {
 }
 
 img {
+  background: #ffffff;
+  border: 1px solid var(--site-line);
+  border-radius: 0.45rem;
+  display: block;
   height: auto;
+  margin: 1.25rem 0;
   max-width: 100%;
+}
+
+.body > p > img {
+  box-shadow: 0 1px 3px rgba(28, 36, 48, 0.06);
 }
 
 @media (max-width: 720px) {
