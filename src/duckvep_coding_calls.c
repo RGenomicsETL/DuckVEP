@@ -7,9 +7,11 @@ DUCKDB_EXTENSION_EXTERN
 #include "duckvep_list.h"
 
 #include "core/duckvep_core_coding_calls.h"
+#include "duckvep_file_access.h"
 #include "duckvep_model.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,6 +20,8 @@ DUCKDB_EXTENSION_EXTERN
 typedef struct {
     duckvep_registry_t *registry;
     duckvep_model_entry_t *entry;
+    duckvep_file_access_t *access;
+    char *raw_path;
     duckvep_cc_plan_t *plan;
 } cc_bind_t;
 
@@ -29,6 +33,8 @@ static void cc_bind_destroy(void *pointer) {
     cc_bind_t *b = pointer;
     if (!b) return;
     duckvep_cc_plan_destroy(b->plan);
+    duckvep_file_access_destroy(b->access);
+    duckdb_free(b->raw_path);
     duckvep_registry_unpin(b->registry, b->entry);
     duckvep_registry_release(b->registry);
     duckvep_budget_free(b);
@@ -60,10 +66,25 @@ static void cc_bind(duckdb_bind_info info) {
         duckdb_bind_set_error(info, CC "require a loaded model name and a nonempty VCF or BCF path");
         duckdb_free(path); cc_bind_destroy(b); return;
     }
+    b->raw_path = path;
+    if (!duckvep_file_access_bind(info, "duckvep_coding_calls", &b->access)) {
+        cc_bind_destroy(b); return;
+    }
+    if (!duckvep_file_access_uses_duckdb(b->access) &&
+        !duckvep_file_access_bind_external(info, "duckvep_coding_calls", "reads VCF/BCF files")) {
+        cc_bind_destroy(b); return;
+    }
+    char *routed = duckvep_file_access_route_path(b->access, b->raw_path);
+    if (!routed) {
+        duckdb_bind_set_error(info, CC "out of memory routing path");
+        cc_bind_destroy(b); return;
+    }
     char error[DUCKVEP_SQL_ERROR_SIZE] = {0};
-    b->plan = duckvep_cc_plan_create(&b->entry->model, path, error, sizeof error);
-    duckdb_free(path);
+    b->plan = duckvep_cc_plan_create(&b->entry->model, routed, error, sizeof error);
+    duckdb_free(routed);
     if (!b->plan) { duckdb_bind_set_error(info, error); cc_bind_destroy(b); return; }
+    if (duckvep_file_access_remote_block_size(b->access) > 0)
+        duckvep_cc_plan_set_block_size(b->plan, duckvep_file_access_remote_block_size(b->access));
     cc_add_column(info, "event_index", DUCKDB_TYPE_BIGINT, 0);
     cc_add_column(info, "seq_region", DUCKDB_TYPE_INTEGER, 0);
     cc_add_column(info, "position", DUCKDB_TYPE_BIGINT, 0);
@@ -93,7 +114,12 @@ static void cc_init(duckdb_init_info info) {
     duckvep_budget_clear_failure();
     if (!s) goto failed;
     s->reader = duckvep_cc_open(bind->plan, error, sizeof error);
-    if (!s->reader) goto failed;
+    if (!s->reader) {
+        char detail[256];
+        if (duckvep_file_access_error(bind->access, bind->raw_path, detail, sizeof detail))
+            snprintf(error, sizeof error, CC "cannot open '%s': %s", bind->raw_path, detail);
+        goto failed;
+    }
     duckdb_init_set_init_data(info, s, cc_state_destroy);
     return;
 failed:

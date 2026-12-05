@@ -1585,8 +1585,8 @@ duckvep_hap_state_t *duckvep_hap_open(const duckvep_hap_config_t *config, char *
     s->bind = *config;
     if (!workspace_prepare(s, &s->bind, 1)) goto failed;
     const duckvep_owned_model_t *m = s->bind.model;
-    if (s->bind.hgvs && !duckvep_reference_reader_init(&s->reference, m,
-            s->reference.bases, s->reference.capacity, error, error_size)) goto failed;
+    if (s->bind.hgvs && !duckvep_reference_reader_init_vfs(&s->reference, m,
+            s->reference.bases, s->reference.capacity, s->bind.reference_vfs, error, error_size)) goto failed;
     if (duckvep_haplotype_stream_init(&s->stream, &m->haplotype_transcripts, &m->exons,
             &m->haplotype_sequences,
         &s->buffers) != DUCKVEP_HAPLOTYPE_STREAM_OK) {

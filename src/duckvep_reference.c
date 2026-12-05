@@ -11,21 +11,31 @@
 void duckvep_reference_reader_close(duckvep_reference_reader_t *reader) {
     if (reader->fai) fai_destroy(reader->fai);
     reader->fai = NULL;
+    reader->opened_via_vfs = 0;
     if (reader->htslib_reserved) duckvep_budget_unreserve(DUCKVEP_OWNER_REFERENCE, reader->htslib_reserved);
     reader->htslib_reserved = 0u;
 }
 
-int duckvep_reference_reader_init(duckvep_reference_reader_t *reader,
+int duckvep_reference_reader_init_vfs(duckvep_reference_reader_t *reader,
     const duckvep_owned_model_t *model, char *bases, size_t capacity,
-    char *error, size_t error_size) {
+    const duckvep_reference_vfs_t *vfs, char *error, size_t error_size) {
+    char *routed_fa = NULL, *routed_fai = NULL, *routed_gzi = NULL;
+    int use_vfs;
+
     if (!reader || reader->fai || !model || (capacity && !bases)) {
         duckvep_sql_set_error(error, error_size, "DuckVEP: invalid reference reader initialization");
         return 0;
     }
     reader->model = model; reader->bases = bases; reader->capacity = capacity;
-    reader->length = 0u;
+    reader->length = 0u; reader->opened_via_vfs = 0;
     if (!model->reference_fasta_path) return 1;
-    if (!duckvep_model_reference_identity_matches(model)) {
+    use_vfs = model->reference_via_vfs || vfs != NULL;
+    if (use_vfs && vfs == NULL) {
+        duckvep_sql_set_error(error, error_size,
+            "DuckVEP: model reference FASTA requires DuckDB file system access (SET duckvep_file_system = 'duckdb')");
+        return 0;
+    }
+    if (!use_vfs && !duckvep_model_reference_identity_matches(model)) {
         duckvep_sql_set_error(error, error_size,
             "DuckVEP: model reference FASTA or index changed after model load");
         return 0;
@@ -39,20 +49,57 @@ int duckvep_reference_reader_init(duckvep_reference_reader_t *reader,
         duckvep_sql_set_error(error, error_size, "DuckVEP: could not reserve the reference index");
         return 0;
     }
-    reader->fai = fai_load3_format(model->reference_fasta_open_path,
-        model->reference_fai_open_path, model->reference_gzi_open_path, 0, FAI_FASTA);
+    if (use_vfs) {
+        routed_fa = vfs->route_path(vfs->ctx, model->reference_fasta_path);
+        routed_fai = vfs->route_path(vfs->ctx, model->reference_fai_path);
+        if (model->reference_gzi_identity.present)
+            routed_gzi = vfs->route_path(vfs->ctx, model->reference_gzi_path);
+        if (!routed_fa || !routed_fai ||
+            (model->reference_gzi_identity.present && !routed_gzi)) {
+            vfs->free_path(vfs->ctx, routed_fa);
+            vfs->free_path(vfs->ctx, routed_fai);
+            vfs->free_path(vfs->ctx, routed_gzi);
+            duckvep_reference_reader_close(reader);
+            duckvep_sql_set_error(error, error_size,
+                "DuckVEP: out of memory routing model reference FASTA");
+            return 0;
+        }
+        reader->fai = fai_load3_format(routed_fa, routed_fai, routed_gzi, 0, FAI_FASTA);
+        vfs->free_path(vfs->ctx, routed_fa);
+        vfs->free_path(vfs->ctx, routed_fai);
+        vfs->free_path(vfs->ctx, routed_gzi);
+        reader->opened_via_vfs = reader->fai != NULL;
+    } else {
+        reader->fai = fai_load3_format(model->reference_fasta_open_path,
+            model->reference_fai_open_path, model->reference_gzi_open_path, 0, FAI_FASTA);
+    }
     if (!reader->fai) {
+        char detail[256];
         duckvep_reference_reader_close(reader);
-        duckvep_sql_set_error(error, error_size, "DuckVEP: could not open the model reference FASTA/index");
+        if (use_vfs && vfs->last_error &&
+            (vfs->last_error(vfs->ctx, model->reference_fasta_path, detail, sizeof detail) ||
+             vfs->last_error(vfs->ctx, model->reference_fai_path, detail, sizeof detail))) {
+            snprintf(error, error_size,
+                "DuckVEP: could not open the model reference FASTA/index: %s", detail);
+        } else {
+            duckvep_sql_set_error(error, error_size, "DuckVEP: could not open the model reference FASTA/index");
+        }
         return 0;
     }
-    if (!duckvep_model_reference_identity_matches(model)) {
+    if (!use_vfs && !duckvep_model_reference_identity_matches(model)) {
         duckvep_reference_reader_close(reader);
         duckvep_sql_set_error(error, error_size,
             "DuckVEP: model reference FASTA or index changed while a worker was opening it");
         return 0;
     }
     return 1;
+}
+
+int duckvep_reference_reader_init(duckvep_reference_reader_t *reader,
+    const duckvep_owned_model_t *model, char *bases, size_t capacity,
+    char *error, size_t error_size) {
+    return duckvep_reference_reader_init_vfs(reader, model, bases, capacity,
+        NULL, error, error_size);
 }
 
 int duckvep_reference_reader_windows(duckvep_reference_reader_t *reader,

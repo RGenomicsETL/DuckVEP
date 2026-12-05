@@ -209,6 +209,7 @@ thread_values=("$threads")
 for t in "${thread_values[@]}"; do
   for run in $(seq 1 "$runs"); do
     if ! "$time_bin" -f "benchmark\tvep-rs\t$t\t$affinity_label\t$run\t%e\t%U\t%S\t%M" -a -o timings.tsv \
+      env -u VEP_GTF -u VEP_GFF -u VEP_FASTA -u VEP_DIR_CACHE -u VEP_JSON_CACHE -u VEP_RS_CACHE \
       "${affinity_cmd[@]}" "$vep_rs_bin" --json_cache "$vep_cache" --assembly GRCh38 \
       -i sites.vcf -o "$out/veprs.tab" --tab --fork "$t" --force_overwrite > veprs.log 2>&1; then
       cat veprs.log >&2

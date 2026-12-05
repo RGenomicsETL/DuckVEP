@@ -7,6 +7,7 @@ DUCKDB_EXTENSION_EXTERN
 #include "duckvep_list.h"
 
 #include "core/duckvep_core_vep_cache.h"
+#include "duckvep_file_access.h"
 #include "duckvep_vep_cache.h"
 
 #include <stdbool.h>
@@ -19,6 +20,7 @@ DUCKDB_EXTENSION_EXTERN
 
 typedef struct {
     duckvep_vc_plan_t *plan;
+    duckvep_file_access_t *access;
 } vch_bind_t;
 
 typedef struct {
@@ -31,7 +33,17 @@ static void vch_bind_destroy(void *pointer) {
     vch_bind_t *b = pointer;
     if (!b) return;
     duckvep_vc_plan_destroy(b->plan);
+    duckvep_file_access_destroy(b->access);
     duckvep_budget_free(b);
+}
+
+static char *vch_route_path(const void *ctx, const char *path) {
+    return duckvep_file_access_route_path((const duckvep_file_access_t *)ctx, path);
+}
+
+static void vch_free_path(const void *ctx, char *path) {
+    (void)ctx;
+    duckdb_free(path);
 }
 
 static void vch_state_destroy(void *pointer) {
@@ -66,8 +78,15 @@ static duckdb_logical_type vch_column_type(unsigned column) {
 
 static void vch_bind(duckdb_bind_info info) {
     char error[VCH_ERROR_SIZE] = {0};
+    if (!duckvep_file_access_bind_external(info, "duckvep_vep_cache_transcripts",
+                                           "reads VEP cache directories"))
+        return;
     vch_bind_t *b = duckvep_budget_calloc(DUCKVEP_OWNER_CONTROL, 1u, sizeof *b);
     if (!b) { duckdb_bind_set_error(info, VCH "bind allocation failed"); return; }
+    if (!duckvep_file_access_bind(info, "duckvep_vep_cache_transcripts", &b->access)) {
+        vch_bind_destroy(b);
+        return;
+    }
     duckdb_value value = duckdb_bind_get_parameter(info, 0u);
     char *directory = value && !duckdb_is_null_value(value) ? duckdb_get_varchar(value) : NULL;
     duckdb_destroy_value(&value);
@@ -83,6 +102,8 @@ static void vch_bind(duckdb_bind_info info) {
     duckdb_free(directory);
     duckdb_free(selection);
     if (!b->plan) { vch_bind_destroy(b); return; }
+    if (duckvep_file_access_uses_duckdb(b->access))
+        duckvep_vc_plan_set_path_router(b->plan, b->access, vch_route_path, vch_free_path);
     for (unsigned c = 0u; c < duckvep_vc_column_count(); c++) {
         duckdb_logical_type type = vch_column_type(c);
         duckdb_bind_add_result_column(info, duckvep_vc_column_name(c), type);

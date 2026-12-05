@@ -31,6 +31,7 @@ const char *duckvep_hap_column_type(unsigned index, int source_records);
 
 typedef struct {
     const duckvep_owned_model_t *model;
+    const duckvep_reference_vfs_t *reference_vfs;
     duckvep_phase_policy_t policy;
     int source_records, hgvs;
     size_t limits[DUCKVEP_HAP_LIMIT_COUNT];

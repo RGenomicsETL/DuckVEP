@@ -25,6 +25,16 @@ typedef struct duckvep_reference_file_identity {
 	int present;
 } duckvep_reference_file_identity_t;
 
+typedef struct duckvep_reference_vfs {
+	const void *ctx;
+	char *(*route_path)(const void *ctx, const char *path);
+	void (*free_path)(const void *ctx, char *path);
+	int (*file_size)(const void *ctx, const char *path, uint64_t *size_out,
+		char *error, size_t error_size);
+	int (*last_error)(const void *ctx, const char *path, char *error,
+		size_t error_size);
+} duckvep_reference_vfs_t;
+
 struct duckvep_lifted_model;
 
 typedef struct duckvep_owned_model {
@@ -65,6 +75,7 @@ typedef struct duckvep_owned_model {
 	int reference_fai_descriptor;
 	int reference_gzi_descriptor;
 	int reference_descriptors_open;
+	int reference_via_vfs;
 	size_t known_seq_region_count;
 	uint16_t *seq_regions;
 	uint32_t *transcript_starts;
@@ -309,6 +320,7 @@ typedef struct duckvep_model_sources {
 	duckvep_source_t *regions, *transcripts, *exons;
 	duckvep_source_t *mature_mirna, *peptide_edits, *interval_features, *rna_edits; /* optional */
 	const char *reference_fasta;
+	const duckvep_reference_vfs_t *reference_vfs;
 	int transcript_coverage_complete;
 } duckvep_model_sources_t;
 
@@ -332,6 +344,9 @@ int duckvep_core_model_install(duckvep_registry_t *registry, const char *name,
 uint64_t duckvep_core_model_fingerprint(const duckvep_owned_model_t *model);
 /* Opens and checks the model's reference FASTA against its regions, as a relation load does. */
 int duckvep_core_model_validate_reference(const char *reference_fasta, duckvep_owned_model_t *model,
+	char *error, size_t error_size);
+int duckvep_core_model_validate_reference_vfs(const char *reference_fasta,
+	duckvep_owned_model_t *model, const duckvep_reference_vfs_t *vfs,
 	char *error, size_t error_size);
 void duckvep_model_entry_destroy(duckvep_model_entry_t *entry);
 duckvep_model_entry_t *duckvep_registry_find_locked(duckvep_registry_t *, const char *);

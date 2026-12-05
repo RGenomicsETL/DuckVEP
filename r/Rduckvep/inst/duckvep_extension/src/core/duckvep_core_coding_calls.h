@@ -31,6 +31,7 @@ const char *duckvep_cc_column_type(unsigned index);
 
 /* NULL with `error` set: a lifted model, a model with no (or duplicate) seq_region_name values, allocation. */
 duckvep_cc_plan_t *duckvep_cc_plan_create(const duckvep_owned_model_t *model, const char *path, char *error, size_t error_size);
+void duckvep_cc_plan_set_block_size(duckvep_cc_plan_t *plan, int block_size);
 void duckvep_cc_plan_destroy(duckvep_cc_plan_t *plan);
 
 /* Opens the file: NULL with `error` set. The plan must outlive the reader. */
