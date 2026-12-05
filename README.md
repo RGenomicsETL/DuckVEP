@@ -14,47 +14,78 @@
 
 ## Install
 
-DuckVEP is a C extension on DuckDB’s stable C API v1. CI builds and tests it against DuckDB 1.5.6, and the same build loads in DuckDB 2.0.0. Build it from source and load it unsigned:
+From R, [Rduckvep](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) carries the extension sources, builds them offline and adds connection, model and haplotype helpers:
+
+```r
+install.packages("Rduckvep",
+  repos = c("https://rgenomicsetl.r-universe.dev", "https://cloud.r-project.org"))
+con <- Rduckvep::rduckvep_connect()
+```
+
+From any other DuckDB client, load the extension binary unsigned. [Building](docs/building.md) describes how to produce it from this repository.
 
 ```sh
-git clone --recurse-submodules https://github.com/RGenomicsETL/DuckVEP
-cd DuckVEP
-make configure release test_release
-duckdb -unsigned -c "LOAD 'build/release/duckvep.duckdb_extension'"
+duckdb -unsigned -c "LOAD 'duckvep.duckdb_extension'"
 ```
 
-`LOAD` registers functions and nothing else: it downloads nothing and creates no tables. Transcript models are built from a VEP cache directory or an Ensembl core database you supply, or come from a snapshot you saved earlier. Prebuilt Ensembl GRCh38 and GRCh37 models are published in the [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset on Hugging Face; download one, or attach it in place with `httpfs` as `hf://datasets/RgenomicsETL/duckvep-models/...`. The extension links its own htslib (for indexed FASTA) and cgranges. From R, [Rduckvep](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) builds the same sources offline and adds connection, model and haplotype helpers.
+DuckVEP is a C extension on DuckDB’s stable C API v1. CI builds and tests it against DuckDB 1.5.6, and the same build loads in DuckDB 2.0.0. `LOAD` registers functions and nothing else: it downloads nothing and creates no tables. The extension links its own htslib (for indexed FASTA and compressed caches) and cgranges. An experimental host targets DuckDB 2.0.0’s version-locked C API v2 ([docs/v2-host.md](docs/v2-host.md)).
 
-An experimental host targets DuckDB 2.0.0’s version-locked C API v2 ([docs/v2-host.md](docs/v2-host.md)). The stable-v1 host remains the default and also runs on DuckDB 2.0.0.
+### Transcript models
 
-### Prebuilt models
+A transcript model comes from one of three places: a prebuilt file, a VEP cache directory, or a snapshot you saved earlier. The [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset on Hugging Face holds one DuckDB file per assembly. Its [dataset card](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/blob/main/README.md) gives the load queries, and [`SHA256SUMS`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/blob/main/SHA256SUMS) lists the checksums.
 
-The [duckvep-models](https://huggingface.co/datasets/RgenomicsETL/duckvep-models) dataset holds one DuckDB file per assembly. The [dataset card](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/blob/main/README.md) gives the load queries, and [`SHA256SUMS`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/blob/main/SHA256SUMS) lists the checksums.
-
-| Model          | File                                                                                                                                                       |   Size |
-|----------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|-------:|
-| Human GRCh38   | [`homo_sapiens_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb)    | 1.8 GB |
-| Human GRCh37   | [`homo_sapiens_116_GRCh37.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh37.duckdb)    | 0.3 GB |
-| MANE on GRCh37 | [`mane-grch37/`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/tree/main/ensembl-116/mane-grch37) (mapping, transcript authorities, receipt) |   8 MB |
-
-Attach a file in place, or download it first:
-
-```sql
-INSTALL httpfs; LOAD httpfs;
-ATTACH 'hf://datasets/RgenomicsETL/duckvep-models/ensembl-116/homo_sapiens_116_GRCh38.duckdb' AS src (READ_ONLY);
-```
+| Model                     | File                                                                                                                                                       |   Size |
+|---------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|-------:|
+| Human GRCh38, Ensembl 116 | [`homo_sapiens_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb)    | 1.8 GB |
+| Human GRCh37, Ensembl 116 | [`homo_sapiens_116_GRCh37.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh37.duckdb)    | 0.3 GB |
+| MANE on GRCh37            | [`mane-grch37/`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/tree/main/ensembl-116/mane-grch37) (mapping, transcript authorities, receipt) |   8 MB |
 
 A download link without a revision follows the dataset’s `main` branch. Record the dataset revision and the file checksum with any result you keep. [Publishing to Hugging Face](docs/publishing-hugging-face.md) describes how these files are staged, checked and uploaded.
 
 ## Try it
 
-A model is loaded from three relations: regions, transcripts (with CDS and flanking sequence) and exons. In practice they come from a VEP cache directory through [`duckvep_vep_cache_transcripts`](docs/functions.md#duckvep_vep_cache_transcripts), or from an Ensembl core database, and in both cases through `query(duckvep_ensembl_regions_sql(...))` and `query(duckvep_ensembl_transcripts_sql(...))`; here a [one-transcript fixture](test/data/duckvep/readme.sql) stands in:
+The examples below run on public human data: the Ensembl 116 GRCh38 model, the GRCh38 reference, ClinVar and the phased GIAB HG002 calls. Each output is the result of rendering this file against those inputs.
+
+```sh
+# The prebuilt model, and the reference it was built from
+curl -LO https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb
+curl -LO https://ftp.ensembl.org/pub/release-116/fasta/homo_sapiens/dna/Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz
+gunzip Homo_sapiens.GRCh38.dna.primary_assembly.fa.gz
+samtools faidx Homo_sapiens.GRCh38.dna.primary_assembly.fa
+
+# ClinVar, release 2026-07-06
+curl -LO https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260706.vcf.gz
+curl -LO https://ftp.ncbi.nlm.nih.gov/pub/clinvar/vcf_GRCh38/archive_2.0/2026/clinvar_20260706.vcf.gz.tbi
+
+# GIAB HG002 v4.2.1 phased calls under Ensembl contig names: hg002.ens.vcf.gz
+benchmarks/prepare_hg002.sh .
+```
+
+[DuckHTS](https://github.com/RGenomicsETL/duckhts) reads the VCF files. Load the model from the prebuilt file; the reference FASTA lets HGVS shift and render:
 
 ```sql
-SELECT loaded FROM duckvep_model_load('demo',
-  'SELECT * FROM readme_regions ORDER BY seq_region',
-  'SELECT * FROM readme_transcripts ORDER BY seq_region, transcript_start',
-  'SELECT * FROM readme_exons ORDER BY transcript_index, exon_start');
+INSTALL duckhts FROM community;
+LOAD duckhts;
+ATTACH 'homo_sapiens_116_GRCh38.duckdb' AS src (READ_ONLY);
+SELECT loaded FROM duckvep_model_load('grch38',
+  'SELECT seq_region::UINTEGER AS seq_region, sequence_length, seq_region_name
+   FROM src.model_regions ORDER BY seq_region',
+  'SELECT transcript_index, seq_region, transcript_start, transcript_end, strand, gene_index,
+          transcript_flags, cds_start, cds_end, cds_sequence, codon_table,
+          pre_cds_sequence, post_cds_sequence
+   FROM src.model_transcripts',
+  'SELECT transcript_index, e.exon_start, e.exon_end, e.exon_cdna_start, e.exon_cdna_end,
+          e.phase, e.end_phase
+   FROM src.model_transcripts, unnest(exons) u(e)',
+  mature_mirna_query := 'SELECT transcript_index, x.mature_mirna_start, x.mature_mirna_end
+   FROM src.model_transcripts, unnest(mature_mirna_regions) u(x)',
+  peptide_edit_query := 'SELECT transcript_index, x.protein_position, x.alternate_amino_acid, x.edit_code
+   FROM src.model_transcripts, unnest(peptide_edits) u(x) ORDER BY 1, 2',
+  transcript_coverage_complete := TRUE,
+  reference_fasta := 'Homo_sapiens.GRCh38.dna.primary_assembly.fa');
+#>
+#>
+#>
 #> ┌─────────┐
 #> │ loaded  │
 #> │ boolean │
@@ -63,79 +94,138 @@ SELECT loaded FROM duckvep_model_load('demo',
 #> └─────────┘
 ```
 
-The model stays resident in the session. Annotate seven variants, from the 5′ UTR to the intron, and join the results back to the input:
+The model stays resident in the session. Annotate every ClinVar record in the beta-globin gene, `HBB`, and keep its MANE Select transcript:
 
 ```sql
-CREATE TABLE demo_events AS
-SELECT row_number() OVER (ORDER BY position, alternate)::UBIGINT AS event_index,
-       1::UINTEGER AS seq_region, position::UBIGINT AS position, reference, alternate,
-       NULL::UBIGINT AS end_position, NULL::VARCHAR AS structural_type,
-       NULL::VARCHAR AS copy_change, NULL::UINTEGER AS mate_seq_region,
-       NULL::UBIGINT AS mate_position
-FROM (VALUES (110, 'C', 'T'), (124, 'T', 'C'), (125, 'A', 'G'), (130, 'C', 'CA'),
-             (134, 'C', 'A'), (151, 'G', 'A'), (175, 'A', 'G')) v(position, reference, alternate);
-SELECT e.position, e.reference || '>' || e.alternate AS change,
+CREATE VIEW clinvar AS
+SELECT * FROM read_bcf('clinvar_20260706.vcf.gz', region := '11:5225464-5227071');
+-- One row per ALT allele, read as VEP reads it
+CREATE TABLE alleles AS
+SELECT * FROM query(duckvep_vcf_events_sql('clinvar', 'src.model_regions'));
+CREATE VIEW annotatable AS
+SELECT * FROM alleles WHERE event_status = 'ok' ORDER BY event_index;
+CREATE TABLE hbb AS
+SELECT e.source_id AS clinvar_id, e.source_pos AS pos, e.source_ref AS ref, e.source_alt AS alt,
        a.consequence, a.impact, a.transcript_hgvs, a.protein_hgvs, a.nmd_prediction
-FROM query(duckvep_annotate_sql('demo_events', 'demo', struct_pack(rich := true, hgvs := true))) a
-JOIN demo_events e USING (event_index)
-ORDER BY e.position;
+FROM query(duckvep_annotate_sql('annotatable', 'grch38', struct_pack(rich := true, hgvs := true))) a
+JOIN annotatable e USING (event_index)
+JOIN src.model_transcripts t USING (transcript_index)
+WHERE t.transcript_stable_id = 'ENST00000335295';
+SELECT pos, ref, alt, consequence, transcript_hgvs, protein_hgvs
+FROM hbb WHERE pos = 5227002 ORDER BY length(ref), alt;
 #>
-#> ┌──────────┬─────────┬──────────────────────┬──────────┬─────────────────┬──────────────┬────────────────┐
-#> │ position │ change  │     consequence      │  impact  │ transcript_hgvs │ protein_hgvs │ nmd_prediction │
-#> │  uint64  │ varchar │       varchar        │ varchar  │     varchar     │   varchar    │    varchar     │
-#> ├──────────┼─────────┼──────────────────────┼──────────┼─────────────────┼──────────────┼────────────────┤
-#> │      110 │ C>T     │ 5_prime_UTR_variant  │ MODIFIER │ NULL            │ NULL         │ NULL           │
-#> │      124 │ T>C     │ missense_variant     │ MODERATE │ c.5T>C          │ p.Val2Ala    │ NULL           │
-#> │      125 │ A>G     │ synonymous_variant   │ LOW      │ c.6A>G          │ p.Val2=      │ NULL           │
-#> │      130 │ C>CA    │ frameshift_variant   │ HIGH     │ NULL            │ NULL         │ escaping       │
-#> │      134 │ C>A     │ stop_gained          │ HIGH     │ c.15C>A         │ p.Tyr5Ter    │ escaping       │
-#> │      151 │ G>A     │ splice_donor_variant │ HIGH     │ NULL            │ NULL         │ unresolved     │
-#> │      175 │ A>G     │ intron_variant       │ MODIFIER │ NULL            │ NULL         │ NULL           │
-#> └──────────┴─────────┴──────────────────────┴──────────┴─────────────────┴──────────────┴────────────────┘
+#>
+#>
+#>
+#> ┌─────────┬─────────┬─────────┬────────────────────┬─────────────────┬──────────────────┐
+#> │   pos   │   ref   │   alt   │    consequence     │ transcript_hgvs │   protein_hgvs   │
+#> │  int64  │ varchar │ varchar │      varchar       │     varchar     │     varchar      │
+#> ├─────────┼─────────┼─────────┼────────────────────┼─────────────────┼──────────────────┤
+#> │ 5227002 │ T       │ A       │ missense_variant   │ c.20A>T         │ p.Glu7Val        │
+#> │ 5227002 │ T       │ G       │ missense_variant   │ c.20A>C         │ p.Glu7Ala        │
+#> │ 5227002 │ TC      │ AT      │ missense_variant   │ c.19_20delinsAT │ p.Glu7Met        │
+#> │ 5227002 │ TC      │ T       │ frameshift_variant │ c.19del         │ p.Glu7ArgfsTer13 │
+#> │ 5227002 │ TCA     │ T       │ frameshift_variant │ c.18_19del      │ p.Glu7GlyfsTer16 │
+#> └─────────┴─────────┴─────────┴────────────────────┴─────────────────┴──────────────────┘
 ```
 
-The frameshift and the stop gain escape nonsense-mediated decay because they fall in the first CDS positions (`nmd_escape_early_cds`).
-
-The empty HGVS fields are deliberate: this model was loaded without a reference FASTA, and those notations need flanking sequence to shift and render. Every row says why:
+`T>A` at that position is the sickle-cell change, `p.Glu7Val`. Annotation is a relation, so the ClinVar classification is one join away:
 
 ```sql
-SELECT e.position, a.transcript_hgvs_status, a.transcript_hgvs_reason
-FROM query(duckvep_annotate_sql('demo_events', 'demo', struct_pack(hgvs := true))) a
-JOIN demo_events e USING (event_index)
-WHERE a.transcript_hgvs IS NULL
-ORDER BY e.position;
-#> ┌──────────┬────────────────────────┬────────────────────────┐
-#> │ position │ transcript_hgvs_status │ transcript_hgvs_reason │
-#> │  uint64  │        varchar         │        varchar         │
-#> ├──────────┼────────────────────────┼────────────────────────┤
-#> │      110 │ unresolved             │ missing_reference      │
-#> │      130 │ unresolved             │ missing_reference      │
-#> │      151 │ unresolved             │ missing_reference      │
-#> │      175 │ unresolved             │ missing_reference      │
-#> └──────────┴────────────────────────┴────────────────────────┘
+SELECT c.INFO_CLNSIG[1] AS clinvar_significance, h.impact, count(*) AS alleles
+FROM hbb h JOIN clinvar c ON c.ID = h.clinvar_id
+GROUP BY ALL ORDER BY alleles DESC LIMIT 8;
+#> ┌──────────────────────────────────────────────┬──────────┬─────────┐
+#> │             clinvar_significance             │  impact  │ alleles │
+#> │                   varchar                    │ varchar  │  int64  │
+#> ├──────────────────────────────────────────────┼──────────┼─────────┤
+#> │ Likely_benign                                │ MODIFIER │     677 │
+#> │ Pathogenic                                   │ HIGH     │     187 │
+#> │ other                                        │ MODERATE │     168 │
+#> │ Uncertain_significance                       │ MODERATE │     146 │
+#> │ Likely_benign                                │ LOW      │     118 │
+#> │ Uncertain_significance                       │ MODIFIER │      77 │
+#> │ Pathogenic                                   │ MODERATE │      49 │
+#> │ Conflicting_classifications_of_pathogenicity │ MODERATE │      48 │
+#> └──────────────────────────────────────────────┴──────────┴─────────┘
 ```
 
-Phased genotypes give whole-haplotype consequences. The changes at 124 and 125 sit in the same codon (Val2): alone, one is missense and the other synonymous; on the same haplotype they make one codon, GTA to GCG, classified once:
+A result that cannot be computed is a value with a reason, not a missing row:
 
 ```sql
-CREATE TABLE demo_calls AS
-SELECT event_index, seq_region, position, reference, alternate,
-       1::UINTEGER alt_index, 0::UINTEGER transcript_index, 0::UBIGINT sample_index,
-       [1, 0]::INTEGER[] alleles, [false, true]::BOOLEAN[] phase_before, NULL::BIGINT phase_set
-FROM demo_events WHERE position IN (124, 125);
-SELECT carrier_count, length(contributors) AS contributors, prediction_status,
-       haplotype_consequences, haplotype_impact
-FROM duckvep_haplotypes('SELECT * FROM demo_calls', 'demo');
-#>
-#> ┌───────────────┬──────────────┬───────────────────┬────────────────────────┬──────────────────┐
-#> │ carrier_count │ contributors │ prediction_status │ haplotype_consequences │ haplotype_impact │
-#> │    uint32     │    int64     │      varchar      │       varchar[]        │     varchar      │
-#> ├───────────────┼──────────────┼───────────────────┼────────────────────────┼──────────────────┤
-#> │             1 │            2 │ predicted         │ [missense_variant]     │ MODERATE         │
-#> └───────────────┴──────────────┴───────────────────┴────────────────────────┴──────────────────┘
+SELECT e.event_status, e.event_reason, count(*) AS alleles
+FROM alleles e GROUP BY ALL
+UNION ALL
+SELECT 'hgvs ' || a.transcript_hgvs_status, a.transcript_hgvs_reason, count(*)
+FROM query(duckvep_annotate_sql('annotatable', 'grch38', struct_pack(hgvs := true))) a
+JOIN src.model_transcripts t USING (transcript_index)
+WHERE t.transcript_stable_id = 'ENST00000335295'
+GROUP BY ALL ORDER BY alleles DESC;
+#> ┌─────────────────┬────────────────┬─────────┐
+#> │  event_status   │  event_reason  │ alleles │
+#> │     varchar     │    varchar     │  int64  │
+#> ├─────────────────┼────────────────┼─────────┤
+#> │ ok              │ NULL           │    1777 │
+#> │ hgvs supported  │ NULL           │    1766 │
+#> │ hgvs unresolved │ invalid_allele │      11 │
+#> └─────────────────┴────────────────┴─────────┘
 ```
 
-For VCF or BCF input, [`duckvep_coding_calls(model, path)`](docs/functions.md#duckvep_coding_calls) builds that calls relation directly: it maps `CHROM` to the model’s `seq_region_name`, finds the coding transcripts each record touches and decodes GT and PS only for those.
+Phased genotypes give whole-haplotype consequences. [`duckvep_coding_calls(model, path)`](docs/functions.md#duckvep_coding_calls) reads a VCF or BCF, finds the coding transcripts each record touches and decodes GT and PS only for those. [`duckvep_haplotypes`](docs/functions.md#duckvep_haplotypes) rebuilds each haplotype’s transcript. Here it is the whole HG002 genome:
+
+```sql
+CREATE TABLE haplotypes AS
+FROM duckvep_haplotypes(
+  'SELECT * FROM duckvep_coding_calls(''grch38'', ''hg002.ens.vcf.gz'')', 'grch38');
+SELECT prediction_status, prediction_reason, count(*) AS paths
+FROM haplotypes GROUP BY ALL ORDER BY paths DESC;
+#>
+#> ┌───────────────────┬───────────────────────┬────────┐
+#> │ prediction_status │   prediction_reason   │ paths  │
+#> │      varchar      │        varchar        │ int64  │
+#> ├───────────────────┼───────────────────────┼────────┤
+#> │ predicted         │ supported_domain      │ 157597 │
+#> │ incomplete_input  │ unphased_heterozygous │    328 │
+#> │ predicted         │ per_record_terms      │    212 │
+#> └───────────────────┴───────────────────────┴────────┘
+```
+
+Two changes in one codon are classified once, as the codon they make together:
+
+```sql
+SELECT t.transcript_stable_id AS transcript, r.seq_region_name AS chrom,
+       [c."position" FOR c IN h.contributors] AS positions,
+       [c.reference || '>' || c.alternate FOR c IN h.contributors] AS changes,
+       h.haplotype_consequences, h.haplotype_impact
+FROM haplotypes h
+JOIN src.model_transcripts t USING (transcript_index)
+JOIN src.model_regions r ON r.seq_region = t.seq_region
+WHERE h.prediction_reason = 'supported_domain' AND len(h.contributors) = 2
+  AND t.mane_select_refseq IS NOT NULL
+  AND abs(h.contributors[1]."position"::BIGINT - h.contributors[2]."position"::BIGINT) BETWEEN 1 AND 2
+ORDER BY r.seq_region, positions LIMIT 4;
+#> ┌─────────────────┬─────────┬──────────────────────┬────────────┬────────────────────────────────────────┬──────────────────┐
+#> │   transcript    │  chrom  │      positions       │  changes   │         haplotype_consequences         │ haplotype_impact │
+#> │     varchar     │ varchar │       uint64[]       │ varchar[]  │               varchar[]                │     varchar      │
+#> ├─────────────────┼─────────┼──────────────────────┼────────────┼────────────────────────────────────────┼──────────────────┤
+#> │ ENST00000595883 │ 19      │ [50423007, 50423008] │ [T>C, G>C] │ [missense_variant, synonymous_variant] │ MODERATE         │
+#> │ ENST00000270593 │ 19      │ [50794568, 50794569] │ [G>A, C>A] │ [missense_variant]                     │ MODERATE         │
+#> │ ENST00000203001 │ 20      │ [5942557, 5942558]   │ [T>C, T>C] │ [missense_variant]                     │ MODERATE         │
+#> │ ENST00000255198 │ 5       │ [77077415, 77077416] │ [A>G, G>C] │ [missense_variant]                     │ MODERATE         │
+#> └─────────────────┴─────────┴──────────────────────┴────────────┴────────────────────────────────────────┴──────────────────┘
+```
+
+### Models from a VEP cache
+
+[`duckvep_vep_cache_transcripts`](docs/functions.md#duckvep_vep_cache_transcripts) reads a VEP cache directory as a relation: transcripts with their exons, mapper pairs, attributes, translation edits and sequences. `transcripts := 'refseq'` applies the selection of VEP `--refseq`.
+
+```sql
+SELECT stable_id, version, biotype, is_canonical, len(exons) AS exons, length(peptide) AS residues
+FROM duckvep_vep_cache_transcripts('vep/homo_sapiens/116_GRCh38')
+WHERE gene_symbol = 'HBB' ORDER BY is_canonical DESC, stable_id;
+```
+
+[`scripts/build_cache_model.R`](scripts/build_cache_model.R) builds a model file from a cache directory and its reference FASTA; [the RefSeq sources note](benchmarks/data/human_refseq_grch38_sources.md) gives the commands.
 
 ## How close to VEP
 
@@ -210,24 +300,24 @@ Untested species and releases, and genomic or structural HGVS beyond the [exact-
 
 ```r
 con <- Rduckvep::rduckvep_connect()
-# After loading a model named "demo" and creating "demo_events":
-results <- Rduckvep::rduckvep_annotate(con, "demo_events", "demo", hgvs = TRUE)
+# After loading the model "grch38" and creating "annotatable" as above:
+results <- Rduckvep::rduckvep_annotate(con, "annotatable", "grch38", hgvs = TRUE)
 DBI::dbDisconnect(con, shutdown = TRUE)
 ```
 
 ## With the rest of the stack
 
-DuckVEP needs no other extension, but it is meant to share a query with them: [DuckHTS](https://github.com/RGenomicsETL/duckhts) reads the VCF and [DuckClinVarbitration](https://github.com/RGenomicsETL/DuckClinVarbitration) supplies arbitrated ClinVar decisions. Not evaluated here, since it needs a full Ensembl model and both extensions:
+DuckVEP needs no other extension, but it is meant to share a query with them: [DuckHTS](https://github.com/RGenomicsETL/duckhts) reads the VCF and [DuckClinVarbitration](https://github.com/RGenomicsETL/DuckClinVarbitration) supplies arbitrated ClinVar decisions. This example is not evaluated: it reads a cohort file of your own and needs DuckClinVarbitration.
 
 ```sql
 -- The model's regions under the VCF's own contig names: DuckHTS reads the header, and
 -- duckhts_contig_key maps each name (chr1, chrM) to Ensembl's (1, MT). Breakend mates
 -- written in ALT (A[chr2:200[) resolve through the same rows.
 CREATE VIEW cohort_regions AS
-SELECT seq_region, seq_region_name FROM grch38_regions
+SELECT seq_region, seq_region_name FROM src.model_regions
 UNION
 SELECT r.seq_region, h.id FROM read_hts_header('cohort.vcf.gz') h
-JOIN grch38_regions r ON r.seq_region_name = duckhts_contig_key(h.id)
+JOIN src.model_regions r ON r.seq_region_name = duckhts_contig_key(h.id)
 WHERE h.record_type = 'contig';
 
 -- One row per ALT allele, read as VEP reads it (DuckHTS reads the VCF)
@@ -239,9 +329,9 @@ CREATE VIEW annotatable AS SELECT * FROM alleles WHERE event_status = 'ok' ORDER
 -- High-impact consequences next to their arbitrated ClinVar decision
 SELECT r.seq_region_name AS contig, e.source_pos, e.source_ref, e.source_alt,
        a.consequence, a.protein_hgvs, d.policy_classification, d.gold_stars
-FROM query(duckvep_annotate_sql('annotatable', 'human_116_grch38', struct_pack(rich := true, hgvs := true))) a
+FROM query(duckvep_annotate_sql('annotatable', 'grch38', struct_pack(rich := true, hgvs := true))) a
 JOIN annotatable e USING (event_index)
-JOIN grch38_regions r USING (seq_region)
+JOIN src.model_regions r USING (seq_region)
 LEFT JOIN clinvar_vcf v                              -- DuckClinVarbitration
   ON v.assembly = 'GRCh38' AND v.contig = r.seq_region_name AND v.position = e.source_pos
  AND v.reference = e.source_ref AND v.alternate = e.source_alt
