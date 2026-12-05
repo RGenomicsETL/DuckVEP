@@ -62,12 +62,12 @@ DUCKDB_EXTENSION_ENTRYPOINT(duckdb_connection connection,
                             struct duckdb_extension_access *access) {
     duckvep_registration_t registration = {connection, info, access};
     const char *version = duckdb_library_version();
-    unsigned major = 0, minor = 0;
-    if (sscanf(version, "v%u.%u", &major, &minor) != 2 ||
-        major < 1 || (major == 1 && minor < 4)) {
+    unsigned major = 0, minor = 0, patch = 0;
+    if (sscanf(version, "v%u.%u.%u", &major, &minor, &patch) < 2 ||
+        major < 1 || (major == 1 && (minor < 5 || (minor == 5 && patch < 6)))) {
         char message[160];
         snprintf(message, sizeof(message),
-                 "DuckVEP requires DuckDB 1.4.0 or newer; loaded runtime is %s", version);
+                 "DuckVEP requires DuckDB 1.5.6 or newer; loaded runtime is %s", version);
         return duckvep_registration_error(&registration, message);
     }
     return duckvep_register_revcomp(connection) &&

@@ -53,7 +53,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      DUCKDB_CLI_VERSION: v1.5.1
+      DUCKDB_CLI_VERSION: v1.5.6
       DUCKDB_CLI_SHA256: 7414b29d4e77ae833ff170a489a59b74331f96d3fde72aa3bb8437dedbcea180
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
