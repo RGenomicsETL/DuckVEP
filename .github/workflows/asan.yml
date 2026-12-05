@@ -54,7 +54,7 @@ jobs:
     timeout-minutes: 60
     env:
       DUCKDB_CLI_VERSION: v1.5.6
-      DUCKDB_CLI_SHA256: 7414b29d4e77ae833ff170a489a59b74331f96d3fde72aa3bb8437dedbcea180
+      DUCKDB_CLI_SHA256: 6e89deac1ebbc36eed0291caf8b567b030c7b86ac35998f71854e22b3c5d5e2f
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:

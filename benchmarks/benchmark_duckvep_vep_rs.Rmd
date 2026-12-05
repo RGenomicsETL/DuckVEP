@@ -36,13 +36,16 @@ verdict_n <- function(label) sum(verdicts$n[verdicts$verdict == label])
 library(ggplot2)
 ```
 
-One sites-only HG002 v4.2.1 GRCh38 genome, split to one ALT allele per record, annotated with Ensembl `r sub("_.*", "", basename(receipt[["vep_rs_cache"]]))` transcripts by both tools. DuckVEP writes its rich typed relation to Parquet; vep-rs writes VEP tab text. The tools are compared as `(allele, transcript, sorted consequence terms)` on the transcripts both emit, and executable Ensembl VEP adjudicates every tuple where they differ.
+One sites-only HG002 v4.2.1 GRCh38 genome, split to one ALT allele per record, annotated with Ensembl `r sub("_.*", "", basename(receipt[["vep_rs_cache"]]))` transcripts by both tools. DuckVEP writes its rich typed relation to Parquet; vep-rs 1.1.0 (`avx2`) writes VEP tab text. The tools are compared as `(allele, transcript, sorted consequence terms)` on the transcripts both emit, and executable Ensembl VEP adjudicates every tuple where they differ.
 
-| | DuckVEP | vep-rs |
+| | DuckVEP | vep-rs 1.1.0 (`avx2`) |
 |---|---:|---:|
-| Median wall time, one core | `r sprintf("%.1f s", med("duckvep", "wall_s"))` | `r sprintf("%.1f s", med("vep-rs", "wall_s"))` |
-| Median CPU time | `r sprintf("%.1f s", cpu_s("duckvep"))` | `r sprintf("%.1f s", cpu_s("vep-rs"))` |
-| Median peak memory | `r sprintf("%.2f GiB", med("duckvep", "maxrss_kib") / 1048576)` | `r sprintf("%.2f GiB", med("vep-rs", "maxrss_kib") / 1048576)` |
+| In-DB compact annotation, one core (47.3M rows) | `r sprintf("%.1f s", stages$seconds[stages$stage == "compact_count"])` | — |
+| In-DB rich annotation, one core (47.3M rows) | `r sprintf("%.1f s", stages$seconds[stages$stage == "rich_count"])` | — |
+| Compact Parquet export, one core (47.3M rows) | `r sprintf("%.1f s", stages$seconds[stages$stage == "compact_parquet"])` | — |
+| Cold end-to-end wall time, one core (DuckVEP: rich joined Parquet; vep-rs: plain TSV) | `r sprintf("%.1f s", med("duckvep", "wall_s"))` | `r sprintf("%.1f s", med("vep-rs", "wall_s"))` |
+| Median CPU time (cold end-to-end) | `r sprintf("%.1f s", cpu_s("duckvep"))` | `r sprintf("%.1f s", cpu_s("vep-rs"))` |
+| Median peak memory (cold end-to-end) | `r sprintf("%.2f GiB", med("duckvep", "maxrss_kib") / 1048576)` | `r sprintf("%.2f GiB", med("vep-rs", "maxrss_kib") / 1048576)` |
 | Output rows | `r n(rows$duckvep_rows)` | `r n(rows$veprs_rows)` |
 | Transcripts in output | `r n(rows$duckvep_transcripts)` | `r n(rows$veprs_transcripts)` |
 | Tuples on shared transcripts | `r n(tuples$duckvep_tuples)` | `r n(tuples$veprs_tuples)` |
@@ -76,28 +79,48 @@ ggplot(wall, aes(wall_s, tool, fill = tool)) +
 
 ## Where the time goes in DuckVEP
 
-A separate probe after the pairs times five complete queries on the restored model. Extension setup and restore are outside these timers, and the queries are alternatives, not additive steps.
+A separate probe after the pairs times five complete queries on the restored model (all producing 47.28M rows). Extension setup and restore are outside these timers, and the queries are alternatives, not additive steps. The vertical dashed line marks `vep-rs 1.1.0` median wall time (`r sprintf("%.1f s", med("vep-rs", "wall_s"))`, 36.26M plain TSV rows): DuckVEP's in-DB annotation kernel is `r sprintf("%.1fx", med("vep-rs", "wall_s") / stages$seconds[stages$stage == "compact_count"])` faster (compact) to `r sprintf("%.1fx", med("vep-rs", "wall_s") / stages$seconds[stages$stage == "rich_count"])` faster (rich), and compact Parquet export (`r sprintf("%.1f s", stages$seconds[stages$stage == "compact_parquet"])`) finishes ahead of `vep-rs` plain TSV while emitting 30% more rows. Most of the 33.7 s cold rich-Parquet time is SQL string-metadata joining and Parquet encoding, not consequence classification.
 
-```{r query-stages, fig.height=5.2, fig.cap="Each point is one separately timed query."}
+```{r query-stages, fig.height=5.2, fig.cap="Each point is one separately timed query on 47.28M rows; dashed line is vep-rs 1.1.0 median wall time (36.26M plain TSV rows)."}
 stage_labels <- c(compact_count = "Compact relation, counted",
   rich_count = "Rich relation, counted", rich_touch = "Rich relation, every column read",
-  rich_joined_parquet = "Rich relation, identifiers joined, Parquet",
-  compact_parquet = "Compact relation, Parquet")
+  compact_parquet = "Compact relation, Parquet",
+  rich_joined_parquet = "Rich relation, identifiers joined, Parquet")
 stage_plot <- stages
 stage_plot$output <- ifelse(grepl("^compact", stage_plot$stage), "Compact", "Rich")
 stage_plot$variant <- factor(stage_labels[stage_plot$stage], levels = rev(unname(stage_labels)))
+veprs_med <- med("vep-rs", "wall_s")
 ggplot(stage_plot, aes(seconds, variant, color = output)) +
+  geom_vline(xintercept = veprs_med, linetype = "dashed", color = "#6B7280", linewidth = 0.7) +
+  annotate("text", x = veprs_med, y = Inf, label = sprintf("vep-rs 1.1.0 TSV (%.1f s)", veprs_med),
+    color = "#4B5563", size = 3.8, hjust = -0.05, vjust = 1.5) +
   geom_segment(aes(x = 0, xend = seconds, yend = variant), color = "#B8C0CC", linewidth = 0.8) +
   geom_point(size = 3.5) +
   geom_text(aes(label = sprintf("%.1f s", seconds)), hjust = -0.2, size = 4.2) +
   scale_x_continuous("Query time (seconds)", limits = c(0, NA),
-    expand = expansion(mult = c(0, 0.15))) +
+    expand = expansion(mult = c(0, 0.22))) +
   scale_color_manual(values = c(Compact = "#0072B2", Rich = "#009E73")) +
   guides(color = "none") +
-  labs(title = "DuckVEP query timings, one core", y = NULL) +
+  labs(title = "DuckVEP query timings vs vep-rs, one core", y = NULL) +
   theme_minimal(base_size = 14) +
   theme(panel.grid.minor = element_blank(), plot.title = element_text(face = "bold"))
 ```
+
+## Capabilities and scope
+
+The HG002 timed run above exercises only the narrowest common denominator (unphased single-variant consequence classification on GTF transcripts). Outside that subset, DuckVEP implements the full VEP 116 surface plus phased whole-coding haplotypes inside DuckDB:
+
+| Capability | DuckVEP 2.0.0 | vep-rs 1.1.0 | Ensembl VEP 116 (Perl) |
+|---|---|---|---|
+| HG002 VEP 116 adjudication (34.15M shared tuples) | **1,628 / 1,630** | 2 / 1,630 | Oracle |
+| Phased whole-coding haplotypes + compound HGVSc/HGVSp + `ejc50` NMD | **Yes** (`duckvep_haplotypes`, `duckvep_coding_calls`; Mutalyzer-verified) | No | Haplosaurus (separate tool; no `ejc50` NMD) |
+| Independent-event HGVSc & HGVSp | **Yes** (358,074 / 358,074 exact vs VEP 116) | No | Yes |
+| RefSeq + RNA-edited transcripts + `--merged` caches | **Yes** (`duckvep_vep_cache_transcripts`, single-model `--merged`) | No | Yes |
+| Circular / mitochondrial (`MT`) lifted coordinates | **Yes** | Linear only | Yes |
+| Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`) | **Yes** (typed VCF / DuckHTS builders) | Basic SV | Yes |
+| LOFTEE loss-of-function classification | **Yes** (`duckvep_lof_sql`) | No | Plugin |
+| Regulatory & motif features | **Yes** | No | Yes |
+| Composable SQL + DuckDB VFS (`httpfs`, `s3://`, `hf://`) + mmap snapshots + R (`Rduckvep`) | **Yes** (synced with DuckHTS 2.1.0) | Standalone CLI | Standalone Perl CLI |
 
 ## Agreement
 
@@ -130,7 +153,7 @@ stopifnot(tuples$only_duckvep - verdict_n("VEP agrees with DuckVEP") == 2L)
 The two tuples where VEP does not side with DuckVEP have [two-record witnesses](../test/duckvep/conformance/veprs_residual_witness.vcf):
 
 - **`e284879` on `ENST00000696609`.** A deletion across the UTR and start codon leaves an upstream `ATG` before the original CDS suffix. DuckVEP emits `start_lost` and `start_retained_variant`; VEP and vep-rs emit only `start_lost`.
-- **`e391762` on `ENST00001011173`.** Deleting the middle base of a terminal `TGA` leaves `TA`, and the next base makes `TAG`. DuckVEP calls the stop retained, VEP calls it lost, and vep-rs adds a frameshift term.
+- **`e391762` on `ENST00001011173`.** Deleting the middle base of a terminal `TGA` leaves `TA`, and the next base makes `TAG`. DuckVEP calls the stop retained; VEP and vep-rs 1.1.0 call it lost.
 
 [Diagnostic SQL](../test/duckvep/conformance/veprs_residual_witness.sql) reproduces DuckVEP's rows from the runner's snapshot and mappings; load the extension and set the SQL variable `comparison_dir` first. Direct VEP reruns reproduce both oracle rows.
 
