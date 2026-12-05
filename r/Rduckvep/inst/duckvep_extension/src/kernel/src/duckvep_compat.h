@@ -14,6 +14,10 @@
 
 #include <stdint.h>
 
+/* Internal coding-context fact. The reference TVA leaves a partial terminal
+ * codon, although the stored transcript translation has a completed stop. */
+#define DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X UINT32_C(0x80000000)
+
 typedef enum duckvep_compat_flag {
     /* hgvs_protein::_trim_incomplete_codon assigns instead of compares its
      * keep-length guard, retaining every alternate CDS with length >= 3. */
@@ -67,7 +71,11 @@ typedef enum duckvep_compat_flag {
      * reference allele is the raw base at the edited coordinate. The
      * reference codon is translateable_seq with that allele substituted
      * (TranscriptVariationAllele::codon), not the stored CDS. */
-    DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ = UINT32_C(1) << 12
+    DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ = UINT32_C(1) << 12,
+    /* Mapper::map_insert maps both insertion flanks around a cDNA gap;
+     * BaseTranscriptVariation takes the outer start/end coordinates. An
+     * insertion at a length-increasing RNA edit replaces that mapped gap. */
+    DUCKVEP_COMPAT_RNA_EDIT_INSERTION_REPLACES_GAP = UINT32_C(1) << 13
 } duckvep_compat_flag_t;
 
 typedef struct duckvep_compat_policy {
@@ -103,7 +111,8 @@ static inline duckvep_compat_policy_t duckvep_compat_policy(
                        DUCKVEP_COMPAT_HGVS_RNA_EDIT_UNEDITED_EXONS |
                        DUCKVEP_COMPAT_HGVS_RNA_EDIT_TRANSCRIPT_REF |
                        DUCKVEP_COMPAT_HGVS_START_LOST_DELETION_SHIFT |
-                       DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ);
+                       DUCKVEP_COMPAT_RNA_EDIT_UNEDITED_SPLICED_SEQ |
+                       DUCKVEP_COMPAT_RNA_EDIT_INSERTION_REPLACES_GAP);
     }
     return policy;
 }

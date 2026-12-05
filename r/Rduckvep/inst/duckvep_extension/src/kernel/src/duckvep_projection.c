@@ -947,8 +947,25 @@ int duckvep_project_complete_feature_translation_bounds(
             }
         }
         if (first_coding && last_coding) {
-            *cds_start_out = first.cds_pos;
-            *cds_end_out = last.cds_pos;
+            if (transcripts->flags != NULL &&
+                (transcripts->flags[tx_idx] &
+                    DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) &&
+                duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+                    DUCKVEP_COMPAT_RNA_EDIT_INSERTION_REPLACES_GAP) &&
+                first.cds_pos > last.cds_pos &&
+                first.cds_pos - last.cds_pos > 1u &&
+                ((transcripts->strand[tx_idx] > 0 &&
+                  event->feature_start1 <= transcripts->cds_end1[tx_idx] &&
+                  transcripts->cds_end1[tx_idx] - event->feature_start1 < 3u) ||
+                 (transcripts->strand[tx_idx] < 0 &&
+                  event->feature_end1 >= transcripts->cds_start1[tx_idx] &&
+                  event->feature_end1 - transcripts->cds_start1[tx_idx] < 3u))) {
+                *cds_start_out = last.cds_pos + 1u;
+                *cds_end_out = first.cds_pos - 1u;
+            } else {
+                *cds_start_out = first.cds_pos;
+                *cds_end_out = last.cds_pos;
+            }
         } else if (first_coding) {
             *cds_start_out = first.cds_pos;
             *cds_end_out = first.cds_pos;

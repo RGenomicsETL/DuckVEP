@@ -3000,6 +3000,26 @@ static int delta_edit_project_feature(
     int same_feature;
 
     if (edit == NULL || event == NULL) return 0;
+    if (event->interbase && transcripts->flags != NULL &&
+        (transcripts->flags[tx_idx] &
+            DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) &&
+        duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_RNA_EDIT_INSERTION_REPLACES_GAP) &&
+        ((transcripts->strand[tx_idx] > 0 &&
+          event->feature_start1 <= transcripts->cds_end1[tx_idx] &&
+          transcripts->cds_end1[tx_idx] - event->feature_start1 < 3u) ||
+         (transcripts->strand[tx_idx] < 0 &&
+          event->feature_end1 >= transcripts->cds_start1[tx_idx] &&
+          event->feature_end1 - transcripts->cds_start1[tx_idx] < 3u)) &&
+        duckvep_project_complete_feature_translation_bounds(
+            transcripts, exons, tx_idx, event, 0u, &start, &end) &&
+        start != 0u && start <= end && end - start < UINT16_MAX) {
+        /* Mapper::map_insert removes the added cDNA gap from the reference
+         * CDS before inserting the allele. The physical edit stays interbase. */
+        edit->cds_start = start;
+        edit->ref_len = end - start + 1u;
+        return 1;
+    }
     /* The physical builder already proved genomic/CDS contiguity and checked
      * REF. Reuse its coordinate only when VEP selects that exact interval;
      * full uploaded substitutions and mapper-gap features still project their
@@ -3086,6 +3106,12 @@ duckvep_variant_feature_coding_context_build_prepared(
         !delta_cds_slice(seq, tx_idx, &cds, &cds_length)) {
         return DUCKVEP_VARIANT_CODING_CONTEXT_INVALID_ARG;
     }
+    if (feature.ref_len != 0u && physical.edits[0].ref_len == 0u) {
+        if (feature.cds_start == 0u || feature.cds_start > cds_length ||
+            feature.ref_len > cds_length - (feature.cds_start - 1u))
+            return DUCKVEP_VARIANT_CODING_CONTEXT_NON_CONTIGUOUS;
+        feature.ref = cds + feature.cds_start - 1u;
+    }
     /* Changed REF and CDS-mapped insertion anchors were checked physically.
      * Only this local copy changes coordinate system. The caller's physical
      * edit set remains available for independent HGVS DNA/phased mechanics. */
@@ -3114,6 +3140,20 @@ duckvep_variant_feature_coding_context_build_prepared(
         result.feature_ref_peptide_unavailable = (uint8_t)
             !duckvep_feature_allele_peptide_eligible(reference, reference_length);
     }
+    /* The reference TVA inserts '-' into the same mapped gap. Removing
+     * part of the completed stop gives its local reference peptide X;
+     * HGVS still uses the stored transcript translation's terminal stop. */
+    if (event->interbase && feature.ref_len % 3u != 0u &&
+        transcripts->flags != NULL &&
+        (transcripts->flags[tx_idx] &
+            DUCKVEP_TX_RNA_EDIT_UNEDITED_SPLICED_SEQ) &&
+        duckvep_compat_enabled(DUCKVEP_COMPAT_VEP_116,
+            DUCKVEP_COMPAT_RNA_EDIT_INSERTION_REPLACES_GAP) &&
+        cds_length >= 3u && feature.cds_start >= cds_length - 2u &&
+        result.ref_peptide_len != 0u &&
+        duckvep_coding_context_peptide_base(&result, 0,
+            result.ref_peptide_len - 1u) == (uint8_t)'*')
+        result.flags |= DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X;
     *ctx = result;
     return DUCKVEP_VARIANT_CODING_CONTEXT_OK;
 }
@@ -3814,7 +3854,9 @@ int duckvep_coding_peptide_window_frameshift_excluded(
         return 0;
     if (delta->partial_codon || delta->stop_retained) {
         *excluded_out = 1;
-    } else if (!context->feature_ref_peptide_unavailable && window->ref_length != 0u) {
+    } else if (!context->feature_ref_peptide_unavailable &&
+               !(context->flags & DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X) &&
+               window->ref_length != 0u) {
         uint8_t first = duckvep_coding_context_peptide_window_base(
             context, window, 0, 0u);
         if (first == 0u) return 0;
@@ -3940,6 +3982,9 @@ static void delta_context_vep_local_scan(
     for (i = 0u; i < length; i++) {
         uint8_t residue = duckvep_coding_context_peptide_window_base(
             ctx, view, alternate, i);
+        if (!alternate && (ctx->flags & DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X) &&
+            view->ref_peptide_offset + i + 1u == ctx->ref_peptide_len)
+            residue = (uint8_t)'X';
 
         if (residue == (uint8_t)'*' && !scan->has_stop) {
             scan->has_stop = 1u;
@@ -4415,6 +4460,7 @@ static duckvep_context_delta_status_t delta_context_length_change_window(
         }
     }
     if (peptide_pair_available && !delta->stop_lost && !delta->stop_retained &&
+        !(ctx->flags & DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X) &&
         alt_has_stop && !ref_has_stop) {
         delta->stop_gained = 1u;
     }
@@ -4703,7 +4749,8 @@ static duckvep_context_delta_status_t delta_context_substitution_predicates(
     }
     delta_context_vep_local_scan(ctx, &view, 0, &ref_scan);
     delta_context_vep_local_scan(ctx, &view, 1, &alt_scan);
-    peptide_equal = delta_context_vep_local_equal(ctx, &view);
+    peptide_equal = !(ctx->flags & DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X) &&
+        delta_context_vep_local_equal(ctx, &view);
     peptide_unknown = ref_scan.has_x || alt_scan.has_x;
     nt_offset = view.ref_peptide_offset * 3u;
     delta->partial_codon = (uint8_t)(ctx->ref_cds_len - nt_offset < 3u);
@@ -4750,6 +4797,7 @@ static duckvep_context_delta_status_t delta_context_substitution_predicates(
         }
     }
     if (!delta->stop_lost && !delta->stop_retained &&
+        !(ctx->flags & DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X) &&
         alt_scan.has_stop && !ref_scan.has_stop) {
         delta->stop_gained = 1u;
     }
@@ -4760,7 +4808,9 @@ static duckvep_context_delta_status_t delta_context_substitution_predicates(
             if (!delta->start_retained && !peptide_unknown) {
                 delta->synonymous = 1u;
             }
-        } else if (!delta->start_lost && view.ref_length == view.alt_length) {
+        } else if (!delta->start_lost && view.ref_length == view.alt_length &&
+                   (!(ctx->flags & DUCKVEP_CONTEXT_VEP_REF_TERMINAL_X) ||
+                    ctx->feature_length_relation == DUCKVEP_FEATURE_LENGTH_EQUAL)) {
             delta->missense = 1u;
         }
     }
