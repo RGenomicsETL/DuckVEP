@@ -34,6 +34,9 @@ duckvep_vc_type_t duckvep_vc_field_type(unsigned column, unsigned field);
 /* selection: "ensembl" keeps every transcript with a stable identifier, "refseq" applies the RefSeq identifier test
  * of VEP --refseq, "merged" applies it to the transcripts whose _source_cache is RefSeq (VEP --merged). */
 duckvep_vc_plan_t *duckvep_vc_plan_create(const char *directory, const char *selection, char *error, size_t error_size);
+void duckvep_vc_plan_set_path_router(duckvep_vc_plan_t *plan, const void *ctx,
+                                     char *(*route_path)(const void *ctx, const char *path),
+                                     void (*free_path)(const void *ctx, char *path));
 void duckvep_vc_plan_destroy(duckvep_vc_plan_t *plan);
 
 duckvep_vc_reader_t *duckvep_vc_reader_create(const duckvep_vc_plan_t *plan, char *error, size_t error_size);

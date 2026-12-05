@@ -7,6 +7,7 @@ extern duckdb_ext_api_v1 duckdb_ext_api;
 #include "duckvep_list.h"
 
 #include "duckvep_model.h"
+#include "duckvep_file_access.h"
 #include "core/duckvep_core_haplotypes.h"
 #include "core/duckvep_core_arrangements.h"
 #include "core/duckvep_core_haplotype_script.h"
@@ -34,6 +35,9 @@ enum { HAPLOTYPE_BLOCK_EVENT_FIELD = 9, HAPLOTYPE_BLOCK_FIELDS = 10, HAPLOTYPE_P
 typedef struct {
     duckvep_registry_t *registry;
     duckvep_model_entry_t *entry;
+    duckvep_file_access_t *access;
+    duckvep_reference_vfs_t reference_vfs;
+    int has_reference_vfs;
     char *query;
     duckvep_hap_config_t cfg;
 } haplotype_bind_t;
@@ -50,6 +54,7 @@ typedef struct {
 static void haplotype_bind_destroy(void *pointer) {
     haplotype_bind_t *b = pointer;
     if (!b) return;
+    duckvep_file_access_destroy(b->access);
     duckvep_registry_unpin(b->registry, b->entry);
     duckvep_registry_release(b->registry);
     duckdb_free(b->query);
@@ -125,6 +130,12 @@ static void haplotype_bind(duckdb_bind_info info) {
     value = duckdb_bind_get_named_parameter(info, "hgvs");
     b->cfg.hgvs = value && !duckdb_is_null_value(value) && duckdb_get_bool(value);
     duckdb_destroy_value(&value);
+    if (b->cfg.hgvs) {
+        if (!duckvep_file_access_bind(info, "duckvep_haplotypes", &b->access)) {
+            haplotype_bind_destroy(b); return;
+        }
+        b->has_reference_vfs = duckvep_file_access_reference_vfs(b->access, &b->reference_vfs) ? 1 : 0;
+    }
     for (unsigned i = 0u; i < LIMIT_COUNT; i++) {
         value = duckdb_bind_get_named_parameter(info, limit_names[i]);
         uint64_t n = value && !duckdb_is_null_value(value) ? duckdb_get_uint64(value) : limit_defaults[i];
@@ -456,6 +467,7 @@ static void haplotype_init(duckdb_init_info info) {
     s->source_records = bind->cfg.source_records;
     duckvep_hap_config_t cfg = bind->cfg;
     cfg.model = &bind->entry->model;
+    cfg.reference_vfs = bind->has_reference_vfs ? &bind->reference_vfs : NULL;
     s->core = duckvep_hap_open(&cfg, error, sizeof(error));
     if (!s->core) goto failed;
     if (!input_open(s, bind, error, sizeof(error))) goto failed;

@@ -3,6 +3,7 @@
 #include "duckvep_host.h"
 
 #include "duckvep_model.h"
+#include "duckvep_file_access.h"
 #include "kernel/src/duckvep_budget.h"
 #include "kernel/src/duckvep_event.h"
 #include "kernel/src/duckvep_sv.h"
@@ -383,6 +384,17 @@ duckvep_register_annotate_scalar(duckdb_connection connection,
 	return ok;
 }
 
+static void
+duckvep_hgvs_scalar_init(duckdb_init_info info)
+{
+	duckvep_file_access_t *access = NULL;
+
+	if (!duckvep_file_access_scalar_init(info, "duckvep_annotate", &access))
+		return;
+	duckdb_scalar_function_init_set_state(info, access,
+	    duckvep_file_access_delete);
+}
+
 static bool
 duckvep_register_hgvs_scalar(duckdb_connection connection,
 	duckvep_registry_t *registry, duckdb_logical_type varchar_type,
@@ -413,6 +425,7 @@ duckvep_register_hgvs_scalar(duckdb_connection connection,
 		duckvep_registry_retain(registry);
 		duckdb_scalar_function_set_extra_info(scalar, registry,
 		    duckvep_registry_release);
+		duckdb_scalar_function_set_init(scalar, duckvep_hgvs_scalar_init);
 		duckdb_scalar_function_set_function(scalar, rich ?
 		    duckvep_annotate_rich_hgvs_scalar : duckvep_annotate_hgvs_scalar);
 		if (distance_parameters >= 3)
@@ -455,6 +468,8 @@ duckvep_register_projected_scalar(duckdb_connection connection,
 		duckvep_registry_retain(registry);
 		duckdb_scalar_function_set_extra_info(scalar, registry,
 		    duckvep_registry_release);
+		if (with_hgvs)
+			duckdb_scalar_function_set_init(scalar, duckvep_hgvs_scalar_init);
 		duckdb_scalar_function_set_function(scalar, with_hgvs ?
 		    duckvep_annotate_projected_hgvs_scalar :
 		    duckvep_annotate_projected_scalar);

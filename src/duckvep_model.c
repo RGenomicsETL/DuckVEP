@@ -1,4 +1,5 @@
 #include "duckvep_model.h"
+#include "duckvep_file_access.h"
 #include "core/duckvep_core_snapshot.h"
 #include "kernel/src/duckvep_model_internal.h"
 #include "kernel/src/duckvep_budget.h"
@@ -28,6 +29,7 @@ DUCKDB_EXTENSION_EXTERN
 
 typedef struct duckvep_load_bind {
 	duckvep_registry_t *registry;
+	duckvep_file_access_t *access;
 	char *arguments[4];
 	char *mature_mirna_query;
 	char *peptide_edit_query;
@@ -292,7 +294,8 @@ duckvep_model_load_queries(duckdb_connection connection,
 	const char *region_query, const char *transcript_query,
 	const char *exon_query, const char *mature_mirna_query,
 	const char *peptide_edit_query, const char *interval_feature_query,
-	const char *rna_edit_query, const char *reference_fasta, int transcript_coverage_complete,
+	const char *rna_edit_query, const char *reference_fasta,
+	const duckvep_reference_vfs_t *reference_vfs, int transcript_coverage_complete,
 	duckvep_owned_model_t *model,
 	char *error, size_t error_size)
 {
@@ -323,6 +326,7 @@ duckvep_model_load_queries(duckdb_connection connection,
 	model_sources.interval_features = interval_feature_query != NULL ? &sources[5] : NULL;
 	model_sources.rna_edits = rna_edit_query != NULL ? &sources[6] : NULL;
 	model_sources.reference_fasta = reference_fasta;
+	model_sources.reference_vfs = reference_vfs;
 	model_sources.transcript_coverage_complete = transcript_coverage_complete;
 	if (!duckvep_query_command(connection, "BEGIN TRANSACTION", error,
 	    error_size))
@@ -434,6 +438,7 @@ duckvep_model_load_bind_destroy(void *pointer)
 		duckdb_free(bind->rna_edit_query);
 	if (bind->reference_fasta != NULL)
 		duckdb_free(bind->reference_fasta);
+	duckvep_file_access_destroy(bind->access);
 	duckvep_budget_free(bind);
 }
 
@@ -571,6 +576,18 @@ duckvep_model_load_bind(duckdb_bind_info info)
 		bind->transcript_coverage_complete = duckdb_get_bool(complete_value);
 		duckdb_destroy_value(&complete_value);
 	}
+	if (bind->reference_fasta != NULL) {
+		if (!duckvep_file_access_bind(info, "duckvep_model_load", &bind->access)) {
+			duckvep_model_load_bind_destroy(bind);
+			return;
+		}
+		if (!duckvep_file_access_uses_duckdb(bind->access) &&
+		    !duckvep_file_access_bind_external(info, "duckvep_model_load",
+		        "reads reference FASTA files")) {
+			duckvep_model_load_bind_destroy(bind);
+			return;
+		}
+	}
 	bool_type = duckdb_create_logical_type(DUCKDB_TYPE_BOOLEAN);
 	duckdb_bind_add_result_column(info, "loaded", bool_type);
 	duckdb_destroy_logical_type(&bool_type);
@@ -635,14 +652,20 @@ duckvep_model_load_init(duckdb_init_info info)
 		duckdb_init_set_error(info, error);
 		return;
 	}
-	loaded = duckvep_model_load_queries(registry->query_connection,
-	    bind->arguments[1], bind->arguments[2], bind->arguments[3],
-	    bind->mature_mirna_query,
-	    bind->peptide_edit_query,
-	    bind->interval_feature_query,
-	    bind->rna_edit_query, bind->reference_fasta, bind->transcript_coverage_complete,
-	    &entry->model, error,
-	    sizeof(error));
+	{
+		duckvep_reference_vfs_t reference_vfs;
+		const duckvep_reference_vfs_t *vfs_ptr =
+		    duckvep_file_access_reference_vfs(bind->access, &reference_vfs) ? &reference_vfs : NULL;
+		loaded = duckvep_model_load_queries(registry->query_connection,
+		    bind->arguments[1], bind->arguments[2], bind->arguments[3],
+		    bind->mature_mirna_query,
+		    bind->peptide_edit_query,
+		    bind->interval_feature_query,
+		    bind->rna_edit_query, bind->reference_fasta, vfs_ptr,
+		    bind->transcript_coverage_complete,
+		    &entry->model, error,
+		    sizeof(error));
+	}
 	pthread_mutex_unlock(&registry->query_mutex);
 	if (!loaded) {
 		duckvep_model_entry_destroy(entry);
@@ -735,6 +758,29 @@ duckvep_model_drop_scalar(duckdb_function_info info,
 
 
 
+static void
+duckvep_model_save_init(duckdb_init_info info)
+{
+	(void)duckvep_file_access_scalar_external(info, "duckvep_model_save",
+	    "writes snapshot files");
+}
+
+static void
+duckvep_model_restore_init(duckdb_init_info info)
+{
+	duckvep_file_access_t *access = NULL;
+
+	if (!duckvep_file_access_scalar_init(info, "duckvep_model_restore", &access))
+		return;
+	if (!duckvep_file_access_uses_duckdb(access) &&
+	    !duckvep_file_access_scalar_external(info, "duckvep_model_restore",
+	        "reads snapshot files")) {
+		duckvep_file_access_destroy(access);
+		return;
+	}
+	duckdb_scalar_function_init_set_state(info, access, duckvep_file_access_delete);
+}
+
 /* duckvep_model_save(name, path): writes the loaded model's arrays to a snapshot file. */
 static void
 duckvep_model_save_scalar(duckdb_function_info info,
@@ -790,11 +836,13 @@ duckvep_model_restore_scalar(duckdb_function_info info,
 	duckdb_data_chunk input, duckdb_vector output)
 {
 	duckvep_registry_t *registry;
+	const duckvep_file_access_t *access;
 	duckdb_vector name_vector, path_vector;
 	bool *values;
 	idx_t row, rows;
 
 	registry = duckdb_scalar_function_get_extra_info(info);
+	access = (const duckvep_file_access_t *)duckdb_scalar_function_get_state(info);
 	rows = duckdb_data_chunk_get_size(input);
 	name_vector = duckdb_data_chunk_get_vector(input, 0);
 	path_vector = duckdb_data_chunk_get_vector(input, 1);
@@ -814,7 +862,26 @@ duckvep_model_restore_scalar(duckdb_function_info info,
 			return;
 		}
 		memset(error, 0, sizeof(error));
-		restored = duckvep_core_model_snapshot_install(registry, name, path, error, sizeof(error));
+		if (duckvep_file_access_uses_duckdb(access)) {
+			void *bytes = NULL;
+			size_t length = 0u;
+			char detail[DUCKVEP_SQL_ERROR_SIZE];
+			memset(detail, 0, sizeof(detail));
+			if (!duckvep_file_access_read_all(access, path, &bytes, &length,
+			    detail, sizeof(detail))) {
+				(void)snprintf(error, sizeof(error),
+				    "duckvep_model_restore: cannot read %s through DuckDB file system%s%s",
+				    path, detail[0] ? ": " : "", detail);
+				restored = 0;
+			} else {
+				duckvep_reference_vfs_t vfs;
+				(void)duckvep_file_access_reference_vfs(access, &vfs);
+				restored = duckvep_core_model_snapshot_install_buffer(registry,
+				    name, path, bytes, length, &vfs, error, sizeof(error));
+			}
+		} else {
+			restored = duckvep_core_model_snapshot_install(registry, name, path, error, sizeof(error));
+		}
 		duckvep_budget_free(name);
 		duckvep_budget_free(path);
 		if (!restored) {
@@ -967,9 +1034,13 @@ duckvep_register_model_functions(duckdb_connection connection,
 	duckdb_destroy_scalar_function(&scalar);
 
 	{
-		static const struct { const char *name; duckdb_scalar_function_t function; } snapshots[2] = {
-			{"duckvep_model_save", duckvep_model_save_scalar},
-			{"duckvep_model_restore", duckvep_model_restore_scalar}};
+		static const struct {
+			const char *name;
+			duckdb_scalar_function_t function;
+			duckdb_scalar_function_init_t init;
+		} snapshots[2] = {
+			{"duckvep_model_save", duckvep_model_save_scalar, duckvep_model_save_init},
+			{"duckvep_model_restore", duckvep_model_restore_scalar, duckvep_model_restore_init}};
 		size_t i;
 
 		for (i = 0; i < 2; i++) {
@@ -982,6 +1053,7 @@ duckvep_register_model_functions(duckdb_connection connection,
 			duckvep_registry_retain(registry);
 			duckdb_scalar_function_set_extra_info(scalar, registry,
 			    duckvep_registry_release);
+			duckdb_scalar_function_set_init(scalar, snapshots[i].init);
 			duckdb_scalar_function_set_function(scalar, snapshots[i].function);
 			(void)duckdb_register_scalar_function(connection, scalar);
 			duckdb_destroy_scalar_function(&scalar);

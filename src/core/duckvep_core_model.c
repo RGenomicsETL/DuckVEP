@@ -1076,6 +1076,8 @@ duckvep_model_reference_identity_matches(const duckvep_owned_model_t *model)
 		return 0;
 	if (model->reference_fasta_path == NULL)
 		return 1;
+	if (model->reference_via_vfs)
+		return 1;
 	if (!model->reference_descriptors_open ||
 	    !duckvep_reference_file_identity_read_descriptor(
 	    model->reference_fasta_descriptor, &fasta) ||
@@ -1105,14 +1107,17 @@ duckvep_model_reference_identity_matches(const duckvep_owned_model_t *model)
 }
 
 static int
-duckvep_validate_reference_fasta(const char *reference_fasta,
-	duckvep_owned_model_t *model, char *error, size_t error_size)
+duckvep_validate_reference_fasta_vfs(const char *reference_fasta,
+	duckvep_owned_model_t *model, const duckvep_reference_vfs_t *vfs,
+	char *error, size_t error_size)
 {
 	faidx_t *fai;
 	uint64_t fai_reserved;
 	char **sorted_names;
 	size_t region;
 	int ok;
+	char *routed_fa = NULL, *routed_fai = NULL, *routed_gzi = NULL;
+	char detail[256];
 
 	if (reference_fasta == NULL)
 		return 1;
@@ -1131,46 +1136,94 @@ duckvep_validate_reference_fasta(const char *reference_fasta,
 	model->reference_fasta_descriptor = -1;
 	model->reference_fai_descriptor = -1;
 	model->reference_gzi_descriptor = -1;
-	model->reference_descriptors_open = 1;
-	if (!duckvep_reference_descriptor_open(model->reference_fasta_path, 1,
-	    &model->reference_fasta_descriptor,
-	    &model->reference_fasta_identity)) {
-		duckvep_sql_set_error(error, error_size,
-		    "could not pin the reference FASTA");
-		return 0;
-	}
-	if (!duckvep_reference_descriptor_open(model->reference_fai_path, 1,
-	    &model->reference_fai_descriptor,
-	    &model->reference_fai_identity)) {
-		duckvep_sql_set_error(error, error_size,
-		    "could not pin the reference FASTA .fai index");
-		return 0;
-	}
-	if (!duckvep_reference_descriptor_open(model->reference_gzi_path, 0,
-	    &model->reference_gzi_descriptor,
-	    &model->reference_gzi_identity)) {
-		duckvep_sql_set_error(error, error_size,
-		    "could not pin the reference FASTA .gzi index");
-		return 0;
-	}
-	model->reference_fasta_open_path = duckvep_reference_descriptor_path(
-	    model->reference_fasta_descriptor, model->reference_fasta_path);
-	model->reference_fai_open_path = duckvep_reference_descriptor_path(
-	    model->reference_fai_descriptor, model->reference_fai_path);
-	if (model->reference_gzi_identity.present)
-		model->reference_gzi_open_path =
-		    duckvep_reference_descriptor_path(
-		    model->reference_gzi_descriptor, model->reference_gzi_path);
-	if (model->reference_fasta_open_path == NULL ||
-	    model->reference_fai_open_path == NULL ||
-	    (model->reference_gzi_identity.present &&
-	    model->reference_gzi_open_path == NULL)) {
-		duckvep_sql_set_error(error, error_size,
-		    "could not retain stable reference descriptor paths");
-		return 0;
+	if (vfs != NULL) {
+		uint64_t fa_size = 0u, fai_size = 0u, gzi_size = 0u;
+		memset(detail, 0, sizeof(detail));
+		if (!vfs->file_size(vfs->ctx, model->reference_fasta_path, &fa_size,
+		    detail, sizeof(detail))) {
+			(void)snprintf(error, error_size,
+			    "could not open the reference FASTA through DuckDB file system%s%s",
+			    detail[0] ? ": " : "", detail);
+			return 0;
+		}
+		memset(detail, 0, sizeof(detail));
+		if (!vfs->file_size(vfs->ctx, model->reference_fai_path, &fai_size,
+		    detail, sizeof(detail))) {
+			(void)snprintf(error, error_size,
+			    "could not open the reference FASTA .fai index through DuckDB file system%s%s",
+			    detail[0] ? ": " : "", detail);
+			return 0;
+		}
+		model->reference_via_vfs = 1;
+		model->reference_fasta_identity.present = 1;
+		model->reference_fasta_identity.size = fa_size;
+		model->reference_fai_identity.present = 1;
+		model->reference_fai_identity.size = fai_size;
+		if (vfs->file_size(vfs->ctx, model->reference_gzi_path, &gzi_size,
+		    detail, sizeof(detail))) {
+			model->reference_gzi_identity.present = 1;
+			model->reference_gzi_identity.size = gzi_size;
+		}
+		routed_fa = vfs->route_path(vfs->ctx, model->reference_fasta_path);
+		routed_fai = vfs->route_path(vfs->ctx, model->reference_fai_path);
+		if (model->reference_gzi_identity.present)
+			routed_gzi = vfs->route_path(vfs->ctx, model->reference_gzi_path);
+		if (routed_fa == NULL || routed_fai == NULL ||
+		    (model->reference_gzi_identity.present && routed_gzi == NULL)) {
+			vfs->free_path(vfs->ctx, routed_fa);
+			vfs->free_path(vfs->ctx, routed_fai);
+			vfs->free_path(vfs->ctx, routed_gzi);
+			duckvep_sql_set_error(error, error_size,
+			    "out of memory routing reference FASTA through DuckDB file system");
+			return 0;
+		}
+	} else {
+		model->reference_descriptors_open = 1;
+		if (!duckvep_reference_descriptor_open(model->reference_fasta_path, 1,
+		    &model->reference_fasta_descriptor,
+		    &model->reference_fasta_identity)) {
+			duckvep_sql_set_error(error, error_size,
+			    "could not pin the reference FASTA");
+			return 0;
+		}
+		if (!duckvep_reference_descriptor_open(model->reference_fai_path, 1,
+		    &model->reference_fai_descriptor,
+		    &model->reference_fai_identity)) {
+			duckvep_sql_set_error(error, error_size,
+			    "could not pin the reference FASTA .fai index");
+			return 0;
+		}
+		if (!duckvep_reference_descriptor_open(model->reference_gzi_path, 0,
+		    &model->reference_gzi_descriptor,
+		    &model->reference_gzi_identity)) {
+			duckvep_sql_set_error(error, error_size,
+			    "could not pin the reference FASTA .gzi index");
+			return 0;
+		}
+		model->reference_fasta_open_path = duckvep_reference_descriptor_path(
+		    model->reference_fasta_descriptor, model->reference_fasta_path);
+		model->reference_fai_open_path = duckvep_reference_descriptor_path(
+		    model->reference_fai_descriptor, model->reference_fai_path);
+		if (model->reference_gzi_identity.present)
+			model->reference_gzi_open_path =
+			    duckvep_reference_descriptor_path(
+			    model->reference_gzi_descriptor, model->reference_gzi_path);
+		if (model->reference_fasta_open_path == NULL ||
+		    model->reference_fai_open_path == NULL ||
+		    (model->reference_gzi_identity.present &&
+		    model->reference_gzi_open_path == NULL)) {
+			duckvep_sql_set_error(error, error_size,
+			    "could not retain stable reference descriptor paths");
+			return 0;
+		}
 	}
 	if (model->known_seq_region_count == 0 ||
 	    model->known_seq_region_count > SIZE_MAX / sizeof(*sorted_names)) {
+		if (vfs != NULL) {
+			vfs->free_path(vfs->ctx, routed_fa);
+			vfs->free_path(vfs->ctx, routed_fai);
+			vfs->free_path(vfs->ctx, routed_gzi);
+		}
 		duckvep_sql_set_error(error, error_size,
 		    "reference FASTA region map exceeds addressable memory");
 		return 0;
@@ -1178,6 +1231,11 @@ duckvep_validate_reference_fasta(const char *reference_fasta,
 	sorted_names = duckvep_budget_malloc(DUCKVEP_OWNER_MODEL, model->known_seq_region_count *
 	    sizeof(*sorted_names));
 	if (sorted_names == NULL) {
+		if (vfs != NULL) {
+			vfs->free_path(vfs->ctx, routed_fa);
+			vfs->free_path(vfs->ctx, routed_fai);
+			vfs->free_path(vfs->ctx, routed_gzi);
+		}
 		duckvep_sql_set_error(error, error_size,
 		    "out of memory validating reference FASTA region names");
 		return 0;
@@ -1186,6 +1244,11 @@ duckvep_validate_reference_fasta(const char *reference_fasta,
 		if (model->sequence_names[region] == NULL ||
 		    model->sequence_lengths[region] == 0) {
 			duckvep_budget_free(sorted_names);
+			if (vfs != NULL) {
+				vfs->free_path(vfs->ctx, routed_fa);
+				vfs->free_path(vfs->ctx, routed_fai);
+				vfs->free_path(vfs->ctx, routed_gzi);
+			}
 			duckvep_sql_set_error(error, error_size,
 			    "reference FASTA requires a name and length for every model region");
 			return 0;
@@ -1197,6 +1260,11 @@ duckvep_validate_reference_fasta(const char *reference_fasta,
 	for (region = 1; region < model->known_seq_region_count; region++) {
 		if (strcmp(sorted_names[region - 1], sorted_names[region]) == 0) {
 			duckvep_budget_free(sorted_names);
+			if (vfs != NULL) {
+				vfs->free_path(vfs->ctx, routed_fa);
+				vfs->free_path(vfs->ctx, routed_fai);
+				vfs->free_path(vfs->ctx, routed_gzi);
+			}
 			duckvep_sql_set_error(error, error_size,
 			    "seq_region_name values must be unique");
 			return 0;
@@ -1204,6 +1272,11 @@ duckvep_validate_reference_fasta(const char *reference_fasta,
 	}
 	duckvep_budget_free(sorted_names);
 	if (!duckvep_model_reference_identity_matches(model)) {
+		if (vfs != NULL) {
+			vfs->free_path(vfs->ctx, routed_fa);
+			vfs->free_path(vfs->ctx, routed_fai);
+			vfs->free_path(vfs->ctx, routed_gzi);
+		}
 		duckvep_sql_set_error(error, error_size,
 		    "reference FASTA or index changed while the model was loading");
 		return 0;
@@ -1212,17 +1285,36 @@ duckvep_validate_reference_fasta(const char *reference_fasta,
 	/* Transient htslib index: reserve its estimated size before opening. */
 	fai_reserved = 2u * model->reference_fai_identity.size + 4u * 65536u;
 	if (!duckvep_budget_reserve(DUCKVEP_OWNER_REFERENCE, fai_reserved)) {
+		if (vfs != NULL) {
+			vfs->free_path(vfs->ctx, routed_fa);
+			vfs->free_path(vfs->ctx, routed_fai);
+			vfs->free_path(vfs->ctx, routed_gzi);
+		}
 		duckvep_sql_set_error(error, error_size,
 		    "could not reserve the reference index");
 		return 0;
 	}
-	fai = fai_load3_format(model->reference_fasta_open_path,
-	    model->reference_fai_open_path, model->reference_gzi_open_path,
+	fai = fai_load3_format(
+	    vfs != NULL ? routed_fa : model->reference_fasta_open_path,
+	    vfs != NULL ? routed_fai : model->reference_fai_open_path,
+	    vfs != NULL ? routed_gzi : model->reference_gzi_open_path,
 	    0, FAI_FASTA);
+	if (vfs != NULL) {
+		vfs->free_path(vfs->ctx, routed_fa);
+		vfs->free_path(vfs->ctx, routed_fai);
+		vfs->free_path(vfs->ctx, routed_gzi);
+	}
 	if (fai == NULL) {
 		duckvep_budget_unreserve(DUCKVEP_OWNER_REFERENCE, fai_reserved);
-		duckvep_sql_set_error(error, error_size,
-		    "could not open the indexed reference FASTA without creating an index");
+		if (vfs != NULL && vfs->last_error != NULL &&
+		    (vfs->last_error(vfs->ctx, model->reference_fasta_path, detail, sizeof(detail)) ||
+		     vfs->last_error(vfs->ctx, model->reference_fai_path, detail, sizeof(detail)))) {
+			(void)snprintf(error, error_size,
+			    "could not open the indexed reference FASTA: %s", detail);
+		} else {
+			duckvep_sql_set_error(error, error_size,
+			    "could not open the indexed reference FASTA without creating an index");
+		}
 		return 0;
 	}
 	ok = 1;
@@ -2815,7 +2907,15 @@ int
 duckvep_core_model_validate_reference(const char *reference_fasta, duckvep_owned_model_t *model,
 	char *error, size_t error_size)
 {
-	return duckvep_validate_reference_fasta(reference_fasta, model, error, error_size);
+	return duckvep_validate_reference_fasta_vfs(reference_fasta, model, NULL, error, error_size);
+}
+
+int
+duckvep_core_model_validate_reference_vfs(const char *reference_fasta,
+	duckvep_owned_model_t *model, const duckvep_reference_vfs_t *vfs,
+	char *error, size_t error_size)
+{
+	return duckvep_validate_reference_fasta_vfs(reference_fasta, model, vfs, error, error_size);
 }
 
 static int
@@ -3021,8 +3121,8 @@ duckvep_core_model_load_relations(duckvep_owned_model_t *model,
 	model->transcript_coverage_complete = sources->transcript_coverage_complete;
 	ok = duckvep_load_regions(sources->regions,
 	    sources->reference_fasta != NULL, model, error, error_size) &&
-	    duckvep_validate_reference_fasta(sources->reference_fasta, model, error,
-	    error_size) &&
+	    duckvep_validate_reference_fasta_vfs(sources->reference_fasta, model,
+	    sources->reference_vfs, error, error_size) &&
 	    duckvep_load_transcripts(sources->transcripts, model, error,
 	    error_size) &&
 	    duckvep_load_exons(sources->exons, model, error, error_size) &&

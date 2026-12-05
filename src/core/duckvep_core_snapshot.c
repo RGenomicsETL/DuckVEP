@@ -619,9 +619,12 @@ snap_restore_names(duckvep_owned_model_t *m, const char *blob, size_t bytes)
 	return at == bytes ? NULL : "the sequence-region names have trailing bytes";
 }
 
-/* Fills *model from the snapshot at `path`. On failure the model is destroyed. */
+/* Fills *model from the snapshot at `path` or an already-loaded `provided_base` buffer.
+ * Takes ownership of `provided_base` (also on failure). On failure the model is destroyed. */
 static int
-snap_load(duckvep_owned_model_t *model, const char *path, const char *label, char *error, size_t error_size)
+snap_load_from(duckvep_owned_model_t *model, const char *path, void *provided_base,
+	size_t provided_bytes, const duckvep_reference_vfs_t *vfs, const char *label,
+	char *error, size_t error_size)
 {
 	const snap_v1_header_t *prefix;
 	snap_array_t arrays[SNAP_ARRAYS];
@@ -634,12 +637,25 @@ snap_load(duckvep_owned_model_t *model, const char *path, const char *label, cha
 	int mapped = 0;
 
 	memset(model, 0, sizeof(*model));
-	base = snap_open(path, &bytes, &mapped, label, error, error_size);
-	if (base == NULL)
-		return 0;
-	model->snapshot_base = (void *)base;
-	model->snapshot_bytes = bytes;
-	model->snapshot_mapped = mapped;
+	if (provided_base != NULL) {
+		base = (const unsigned char *)provided_base;
+		bytes = provided_bytes;
+		mapped = 0;
+		model->snapshot_base = provided_base;
+		model->snapshot_bytes = bytes;
+		model->snapshot_mapped = 0;
+		if (bytes < sizeof(snap_v1_header_t)) {
+			problem = "the snapshot is truncated or has trailing bytes";
+			goto fail;
+		}
+	} else {
+		base = snap_open(path, &bytes, &mapped, label, error, error_size);
+		if (base == NULL)
+			return 0;
+		model->snapshot_base = (void *)base;
+		model->snapshot_bytes = bytes;
+		model->snapshot_mapped = mapped;
+	}
 	prefix = (const snap_v1_header_t *)base;
 	if (memcmp(prefix->magic, SNAP_MAGIC, sizeof(prefix->magic)) != 0) {
 		problem = "not a DuckVEP model snapshot";
@@ -821,7 +837,7 @@ snap_load(duckvep_owned_model_t *model, const char *path, const char *label, cha
 			}
 		}
 		/* The model's FASTA is opened and checked against the regions again, as at a relation load. */
-		if (!duckvep_core_model_validate_reference(reference, model, error, error_size)) {
+		if (!duckvep_core_model_validate_reference_vfs(reference, model, vfs, error, error_size)) {
 			duckvep_owned_model_destroy(model);
 			return 0;
 		}
@@ -833,8 +849,9 @@ fail:
 	return 0;
 }
 
-int
-duckvep_core_model_snapshot_install(duckvep_registry_t *registry, const char *name, const char *path,
+static int
+snap_install_common(duckvep_registry_t *registry, const char *name, const char *path,
+	void *provided_base, size_t provided_bytes, const duckvep_reference_vfs_t *vfs,
 	char *final_error, size_t final_error_size)
 {
 	static const char label[] = "duckvep_model_restore";
@@ -847,19 +864,22 @@ duckvep_core_model_snapshot_install(duckvep_registry_t *registry, const char *na
 	entry = duckvep_registry_find_locked(registry, name);
 	pthread_mutex_unlock(&registry->mutex);
 	if (entry != NULL) {
+		duckvep_budget_free(provided_base);
 		(void)snprintf(final_error, final_error_size, "%s: model name already exists", label);
 		return 0;
 	}
 	entry = duckvep_budget_calloc(DUCKVEP_OWNER_CONTROL, 1, sizeof(*entry));
 	if (entry == NULL || (entry->name = duckvep_budget_strdup(DUCKVEP_OWNER_CONTROL, name)) == NULL) {
+		duckvep_budget_free(provided_base);
 		duckvep_model_entry_destroy(entry);
 		duckvep_sql_set_error(final_error, final_error_size, duckvep_sql_final_error(message,
 		    sizeof(message), NULL, "duckvep_model_restore: out of memory"));
 		return 0;
 	}
 	memset(error, 0, sizeof(error));
-	/* Both steps destroy the model themselves on failure. */
-	if (!snap_load(&entry->model, path, label, error, sizeof(error)) ||
+	/* Both steps destroy the model themselves on failure (and free provided_base). */
+	if (!snap_load_from(&entry->model, path, provided_base, provided_bytes, vfs, label,
+	    error, sizeof(error)) ||
 	    !duckvep_core_model_finish(&entry->model, error, sizeof(error))) {
 		duckvep_model_entry_destroy(entry);
 		duckvep_sql_set_error(final_error, final_error_size, duckvep_sql_final_error(message,
@@ -876,4 +896,24 @@ duckvep_core_model_snapshot_install(duckvep_registry_t *registry, const char *na
 	duckvep_registry_link_locked(registry, entry);
 	pthread_mutex_unlock(&registry->mutex);
 	return 1;
+}
+
+int
+duckvep_core_model_snapshot_install(duckvep_registry_t *registry, const char *name, const char *path,
+	char *final_error, size_t final_error_size)
+{
+	return snap_install_common(registry, name, path, NULL, 0u, NULL, final_error, final_error_size);
+}
+
+int
+duckvep_core_model_snapshot_install_buffer(duckvep_registry_t *registry, const char *name,
+	const char *path, void *buffer, size_t bytes, const duckvep_reference_vfs_t *vfs,
+	char *final_error, size_t final_error_size)
+{
+	if (buffer == NULL) {
+		(void)snprintf(final_error, final_error_size,
+		    "duckvep_model_restore: empty snapshot buffer for %s", path ? path : "");
+		return 0;
+	}
+	return snap_install_common(registry, name, path, buffer, bytes, vfs, final_error, final_error_size);
 }

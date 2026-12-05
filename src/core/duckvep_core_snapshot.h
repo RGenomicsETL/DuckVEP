@@ -13,6 +13,13 @@ int duckvep_core_model_snapshot_save(const duckvep_owned_model_t *model, const c
 int duckvep_core_model_snapshot_install(duckvep_registry_t *registry, const char *name, const char *path,
 	char *final_error, size_t final_error_size);
 
+/* Validates an in-memory snapshot buffer allocated with duckvep_budget_malloc(DUCKVEP_OWNER_MODEL, ...),
+ * takes ownership of `buffer` (also on failure), validates any reference FASTA through `vfs`, and
+ * installs the model under `name`. */
+int duckvep_core_model_snapshot_install_buffer(duckvep_registry_t *registry, const char *name,
+	const char *path, void *buffer, size_t bytes, const duckvep_reference_vfs_t *vfs,
+	char *final_error, size_t final_error_size);
+
 /* Unmaps (or frees) the storage of a restored model and returns its bytes to the budget. */
 void duckvep_core_snapshot_release(void *base, size_t bytes, int mapped);
 

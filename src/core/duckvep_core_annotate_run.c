@@ -138,6 +138,7 @@ typedef struct duckvep_scalar_state {
 	/* Bytes charged to this worker's scratch and emitted-buffer leases. */
 	uint64_t scratch_used;
 	uint64_t emit_used;
+	const duckvep_reference_vfs_t *reference_vfs;
 	struct duckvep_scalar_state *next_free;
 } duckvep_scalar_state_t;
 
@@ -580,6 +581,8 @@ static void
 duckvep_scalar_release_model(duckvep_scalar_state_t *state)
 {
 	if (state->workspace_cache != NULL) {
+		if (state->workspace_cache->reference.opened_via_vfs)
+			duckvep_reference_reader_close(&state->workspace_cache->reference);
 		duckvep_registry_workspace_return(state->registry, state->entry,
 		    state->workspace_cache);
 		state->workspace_cache = NULL;
@@ -600,6 +603,7 @@ duckvep_scalar_state_release(duckvep_scalar_state_t *state)
 
 	if (state == NULL)
 		return;
+	state->reference_vfs = NULL;
 	registry = state->registry;
 	duckvep_scalar_release_model(state);
 	duckvep_budget_worker_limits(&limits);
@@ -1138,6 +1142,8 @@ duckvep_scalar_reference_windows(duckvep_scalar_state_t *state,
 {
 	duckvep_owned_model_t *model = &state->entry->model;
 	duckvep_reference_reader_t *reader = &state->workspace_cache->reference;
+	if (state->reference_vfs != NULL && reader->fai != NULL && !reader->opened_via_vfs)
+		duckvep_reference_reader_close(reader);
 	if (!reader->model || (model->reference_fasta_path && !reader->fai)) {
 		if (model->reference_fasta_path && !reader->bases) {
 			reader->bases = duckvep_budget_malloc(DUCKVEP_OWNER_REFERENCE,
@@ -1149,8 +1155,8 @@ duckvep_scalar_reference_windows(duckvep_scalar_state_t *state,
 			}
 			reader->capacity = DUCKVEP_REFERENCE_DEFAULT_BYTES;
 		}
-		if (!duckvep_reference_reader_init(reader, model, reader->bases, reader->capacity,
-		    error, error_size)) return 0;
+		if (!duckvep_reference_reader_init_vfs(reader, model, reader->bases, reader->capacity,
+		    state->reference_vfs, error, error_size)) return 0;
 	}
 	return duckvep_reference_reader_windows(reader, event, available, shift_window,
 	    lookup_window, error, error_size);
@@ -3481,6 +3487,8 @@ duckvep_annotate_scalar_execute(duckvep_h_info info,
 	size_t begin;
 	char error[DUCKVEP_SQL_ERROR_SIZE];
 	char final_error[DUCKVEP_SQL_ERROR_SIZE + 256];
+	duckvep_reference_vfs_t reference_vfs_storage;
+	const duckvep_reference_vfs_t *reference_vfs;
 
 	rows = duckvep_h_chunk_rows(input);
 	if (rows == 0) {
@@ -3489,6 +3497,7 @@ duckvep_annotate_scalar_execute(duckvep_h_info info,
 	}
 	memset(error, 0, sizeof(error));
 	duckvep_budget_clear_failure();
+	reference_vfs = with_hgvs ? duckvep_h_reference_vfs(info, &reference_vfs_storage) : NULL;
 	state = duckvep_scalar_state_acquire(
 	    duckvep_h_extra_info(info));
 	if (state == NULL) {
@@ -3497,6 +3506,7 @@ duckvep_annotate_scalar_execute(duckvep_h_info info,
 		    NULL, "duckvep_annotate: out of memory"));
 		return;
 	}
+	state->reference_vfs = reference_vfs;
 	if (!duckvep_scalar_result_reserve(state,
 	    (size_t)duckvep_h_vector_size())) {
 		duckvep_sql_set_error(error, sizeof(error),
