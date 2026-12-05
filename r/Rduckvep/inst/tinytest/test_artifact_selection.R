@@ -39,6 +39,13 @@ expect_false(any(c(unstable, other_platform, v2_stable) %in% candidates))
 expect_identical(Rduckvep:::duckvep_stable_artifacts(root, "not_this_platform"), character())
 expect_identical(Rduckvep:::duckvep_stable_artifacts(file.path(root, "missing"), platform), character())
 expect_identical(rduckvep_load(con, candidates[[1L]]), con)
+expect_identical(
+  DBI::dbGetQuery(con, paste(
+    "SELECT extension_version FROM duckdb_extensions()",
+    "WHERE extension_name = 'duckvep'"
+  ))$extension_version,
+  paste0("v", utils::packageDescription("Rduckvep")[["Config/DuckVEP/Version"]])
+)
 expect_true(DBI::dbGetQuery(con, "SELECT duckvep_allele_geometry(100, 'A', 'ATG').interbase AS is_interbase")$is_interbase)
 DBI::dbDisconnect(con, shutdown = TRUE)
 unlink(root, recursive = TRUE)

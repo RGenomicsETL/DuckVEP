@@ -19,4 +19,5 @@ Imports: DBI, duckdb
 Suggests: tinytest, Rduckhts
 SystemRequirements: cmake, GNU make, zlib
 Config/Needs/website: pkgdown
+Config/DuckVEP/Version: 2.0.0
 Config/roxygen2/version: 8.1.1
