@@ -1,6 +1,6 @@
 # Rduckvep <img src="man/figures/logo.svg" align="right" height="139" alt="Rduckvep hex sticker" />
 
-R front end for [DuckVEP](https://rgenomicsetl.github.io/DuckVEP), a variant consequence engine for DuckDB with Ensembl VEP semantics.
+R front end for [DuckVEP](https://rgenomicsetl.github.io/DuckVEP/), a variant consequence engine for DuckDB with Ensembl VEP semantics.
 
 The package bundles DuckVEP extension sources and builds them offline for the installed `duckdb` R package. It provides:
 

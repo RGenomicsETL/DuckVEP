@@ -73,7 +73,6 @@ else
   set --
 fi
 cmake -S "$build/source" -B "$build/build" -DEXTENSION_NAME=duckvep \
-  -DTARGET_DUCKDB_VERSION_MAJOR="${version%%.*}" \
   -DCMAKE_BUILD_TYPE=Release "$@"
 cmake --build "$build/build" --parallel 2
 case "$(uname -s)" in
