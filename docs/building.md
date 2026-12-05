@@ -1,4 +1,19 @@
-# Building DuckVEP
+# Installing and Building DuckVEP
+
+## Signed extension repository (DuckDB 2.0+)
+
+Prebuilt, signed binaries are published through the [`RGenomicsETL/duckdb-extensions`](https://rgenomicsetl.github.io/duckdb-extensions/) repository — no `-unsigned` flag required:
+
+```sql
+SET allow_extension_repositories = 'allowed';
+CREATE EXTENSION REPOSITORY rgenomicsetl
+  WITH PREFIX 'https://rgenomicsetl.github.io/duckdb-extensions/dev';
+INSTALL AND LOAD duckvep FROM rgenomicsetl;
+```
+
+Use `https://rgenomicsetl.github.io/duckdb-extensions/stable` for tagged releases or `.../dev` for `main` snapshots.
+
+## Building from source
 
 DuckVEP builds with the DuckDB extension toolchain: a C11 compiler, CMake, Python 3 and Git. htslib and cgranges are vendored as submodules.
 
@@ -8,7 +23,7 @@ cd DuckVEP
 make configure release
 ```
 
-The extension is `build/release/duckvep.duckdb_extension`. Load it unsigned:
+The extension is `build/release/duckvep.duckdb_extension`. Load a local unsigned build with:
 
 ```sh
 duckdb -unsigned -c "LOAD 'build/release/duckvep.duckdb_extension'"
