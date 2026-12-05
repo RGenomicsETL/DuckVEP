@@ -1,0 +1,7 @@
+kind	tool	threads	cpu_affinity	run	wall_s	user_s	sys_s	maxrss_kib
+benchmark	vep-rs	1	4	1	23.22	21.72	1.49	861312
+benchmark	duckvep	1	4	1	34.18	32.33	1.84	2753484
+benchmark	vep-rs	1	4	2	23.48	21.69	1.78	840220
+benchmark	duckvep	1	4	2	33.49	31.82	1.66	2729356
+benchmark	vep-rs	1	4	3	22.79	21.13	1.65	867136
+benchmark	duckvep	1	4	3	33.71	31.96	1.74	2857276

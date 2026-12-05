@@ -3,25 +3,28 @@ DuckVEP and vep-rs on HG002
 
 One sites-only HG002 v4.2.1 GRCh38 genome, split to one ALT allele per
 record, annotated with Ensembl 116 transcripts by both tools. DuckVEP
-writes its rich typed relation to Parquet; vep-rs writes VEP tab text.
-The tools are compared as
+writes its rich typed relation to Parquet; vep-rs 1.1.0 (`avx2`) writes
+VEP tab text. The tools are compared as
 `(allele, transcript, sorted consequence terms)` on the transcripts both
 emit, and executable Ensembl VEP adjudicates every tuple where they
 differ.
 
-|                                                |    DuckVEP |     vep-rs |
-|------------------------------------------------|-----------:|-----------:|
-| Median wall time, one core                     |     34.3 s |     41.2 s |
-| Median CPU time                                |     34.3 s |     40.3 s |
-| Median peak memory                             |   2.66 GiB |   2.77 GiB |
-| Output rows                                    | 47,278,065 | 36,258,238 |
-| Transcripts in output                          |    598,993 |    421,878 |
-| Tuples on shared transcripts                   | 34,148,222 | 34,148,222 |
-| Differing tuples where VEP sides with the tool |      1,689 |          1 |
+|                                                                                       |    DuckVEP | vep-rs 1.1.0 (`avx2`) |
+|---------------------------------------------------------------------------------------|-----------:|----------------------:|
+| In-DB compact annotation, one core (47.3M rows)                                       |      3.4 s |                     — |
+| In-DB rich annotation, one core (47.3M rows)                                          |      8.2 s |                     — |
+| Compact Parquet export, one core (47.3M rows)                                         |     16.0 s |                     — |
+| Cold end-to-end wall time, one core (DuckVEP: rich joined Parquet; vep-rs: plain TSV) |     33.7 s |                23.2 s |
+| Median CPU time (cold end-to-end)                                                     |     33.7 s |                23.2 s |
+| Median peak memory (cold end-to-end)                                                  |   2.63 GiB |              0.82 GiB |
+| Output rows                                                                           | 47,278,065 |            36,258,238 |
+| Transcripts in output                                                                 |    598,993 |               421,878 |
+| Tuples on shared transcripts                                                          | 34,148,222 |            34,148,222 |
+| Differing tuples where VEP sides with the tool                                        |      1,628 |                     2 |
 
-34,146,531 of 34,148,222 tuples agree (99.995%). Of the 1,691 that
-differ, VEP agrees with DuckVEP on 1,689, with vep-rs on 1, and with
-neither on 1.
+34,146,592 of 34,148,222 tuples agree (99.995%). Of the 1,630 that
+differ, VEP agrees with DuckVEP on 1,628, with vep-rs on 2, and with
+neither on 0.
 
 ## Paired single-core timings
 
@@ -42,17 +45,43 @@ disk-backed.
 ## Where the time goes in DuckVEP
 
 A separate probe after the pairs times five complete queries on the
-restored model. Extension setup and restore are outside these timers,
-and the queries are alternatives, not additive steps.
+restored model (all producing 47.28M rows). Extension setup and restore
+are outside these timers, and the queries are alternatives, not additive
+steps. The vertical dashed line marks `vep-rs 1.1.0` median wall time
+(23.2 s, 36.26M plain TSV rows): DuckVEP’s in-DB annotation kernel is
+6.8x faster (compact) to 2.8x faster (rich), and compact Parquet export
+(16.0 s) finishes ahead of `vep-rs` plain TSV while emitting 30% more
+rows. Most of the 33.7 s cold rich-Parquet time is SQL string-metadata
+joining and Parquet encoding, not consequence classification.
 
 <div class="figure" style="text-align: center">
 
-<img src="figures/veprs-query-stages-1.png" alt="Each point is one separately timed query." width="100%" />
+<img src="figures/veprs-query-stages-1.png" alt="Each point is one separately timed query on 47.28M rows; dashed line is vep-rs 1.1.0 median wall time (36.26M plain TSV rows)." width="100%" />
 <p class="caption">
-Each point is one separately timed query.
+Each point is one separately timed query on 47.28M rows; dashed line is
+vep-rs 1.1.0 median wall time (36.26M plain TSV rows).
 </p>
 
 </div>
+
+## Capabilities and scope
+
+The HG002 timed run above exercises only the narrowest common
+denominator (unphased single-variant consequence classification on GTF
+transcripts). Outside that subset, DuckVEP implements the full VEP 116
+surface plus phased whole-coding haplotypes inside DuckDB:
+
+| Capability                                                                                 | DuckVEP 2.0.0                                                              | vep-rs 1.1.0   | Ensembl VEP 116 (Perl)                      |
+|--------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|----------------|---------------------------------------------|
+| HG002 VEP 116 adjudication (34.15M shared tuples)                                          | **1,628 / 1,630**                                                          | 2 / 1,630      | Oracle                                      |
+| Phased whole-coding haplotypes + compound HGVSc/HGVSp + `ejc50` NMD                        | **Yes** (`duckvep_haplotypes`, `duckvep_coding_calls`; Mutalyzer-verified) | No             | Haplosaurus (separate tool; no `ejc50` NMD) |
+| Independent-event HGVSc & HGVSp                                                            | **Yes** (358,074 / 358,074 exact vs VEP 116)                               | No             | Yes                                         |
+| RefSeq + RNA-edited transcripts + `--merged` caches                                        | **Yes** (`duckvep_vep_cache_transcripts`, single-model `--merged`)         | No             | Yes                                         |
+| Circular / mitochondrial (`MT`) lifted coordinates                                         | **Yes**                                                                    | Linear only    | Yes                                         |
+| Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`)                      | **Yes** (typed VCF / DuckHTS builders)                                     | Basic SV       | Yes                                         |
+| LOFTEE loss-of-function classification                                                     | **Yes** (`duckvep_lof_sql`)                                                | No             | Plugin                                      |
+| Regulatory & motif features                                                                | **Yes**                                                                    | No             | Yes                                         |
+| Composable SQL + DuckDB VFS (`httpfs`, `s3://`, `hf://`) + mmap snapshots + R (`Rduckvep`) | **Yes** (synced with DuckHTS 2.1.0)                                        | Standalone CLI | Standalone Perl CLI                         |
 
 ## Agreement
 
@@ -65,9 +94,9 @@ VEP verdicts on the differing tuples. The count axis is logarithmic.
 
 </div>
 
-On the sites where the tools differ, VEP emits 41,249 tuples. DuckVEP
-matches 41,085 and vep-rs matches 38,109. VEP has 162 rows on
-transcripts DuckVEP’s database-built model does not hold and 1,443 rows
+On the sites where the tools differ, VEP emits 40,783 tuples. DuckVEP
+matches 40,619 and vep-rs matches 37,714. VEP has 162 rows on
+transcripts DuckVEP’s database-built model does not hold and 1,434 rows
 vep-rs does not emit. DuckVEP emits 0 rows absent from VEP and vep-rs
 emits 0.
 
@@ -86,8 +115,7 @@ witnesses](../test/duckvep/conformance/veprs_residual_witness.vcf):
   vep-rs emit only `start_lost`.
 - **`e391762` on `ENST00001011173`.** Deleting the middle base of a
   terminal `TGA` leaves `TA`, and the next base makes `TAG`. DuckVEP
-  calls the stop retained, VEP calls it lost, and vep-rs adds a
-  frameshift term.
+  calls the stop retained; VEP and vep-rs 1.1.0 call it lost.
 
 [Diagnostic SQL](../test/duckvep/conformance/veprs_residual_witness.sql)
 reproduces DuckVEP’s rows from the runner’s snapshot and mappings; load
@@ -102,22 +130,22 @@ Run design and reproduction
 Render from the repository root with
 `Rscript benchmarks/scripts/render_benchmarks.R vep_rs`. The report
 reads the newest `benchmarks/data/vep_rs/*_paired` directory, here
-2c7a930_paired, measured at DuckVEP revision 2c7a930.
+6f43ce2_paired, measured at DuckVEP revision 6f43ce2.
 
 vep-rs ran its release binary with `--fork 1`. DuckVEP ran with
 `SET threads = 1`, so both used one worker on the pinned core. The
 adjudicating VEP uses `--gtf` with the same GTF the vep-rs cache was
 built from.
-[`run_receipt.tsv`](data/vep_rs/2c7a930_paired/run_receipt.tsv) records
+[`run_receipt.tsv`](data/vep_rs/6f43ce2_paired/run_receipt.tsv) records
 the executables and their hashes;
-[`preparation.receipt.tsv`](data/vep_rs/2c7a930_paired/preparation.receipt.tsv)
+[`preparation.receipt.tsv`](data/vep_rs/6f43ce2_paired/preparation.receipt.tsv)
 and
-[`preparation_outputs.sha256`](data/vep_rs/2c7a930_paired/preparation_outputs.sha256)
+[`preparation_outputs.sha256`](data/vep_rs/6f43ce2_paired/preparation_outputs.sha256)
 bind the inputs and the prepared snapshot. Paths in them locate the
 measurement host’s files.
-[`timings.tsv`](data/vep_rs/2c7a930_paired/timings.tsv),
-[`stage_timings.tsv`](data/vep_rs/2c7a930_paired/stage_timings.tsv) and
-[`adjudication.txt`](data/vep_rs/2c7a930_paired/adjudication.txt) are
+[`timings.tsv`](data/vep_rs/6f43ce2_paired/timings.tsv),
+[`stage_timings.tsv`](data/vep_rs/6f43ce2_paired/stage_timings.tsv) and
+[`adjudication.txt`](data/vep_rs/6f43ce2_paired/adjudication.txt) are
 the raw outputs this page is drawn from.
 
 To reproduce, set `DUCKVEP_READER_EXT`, `DUCKVEP_MODEL`, `VEP_RS_CACHE`,
