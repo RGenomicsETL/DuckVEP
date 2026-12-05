@@ -60,13 +60,13 @@ rate <- function(mode, threads) pub$variants_per_second[pub$output_mode == mode 
 [![Extension CI](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/MainDistributionPipeline.yml/badge.svg)](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/MainDistributionPipeline.yml)
 [![Site](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/pages.yml/badge.svg)](https://rgenomicsetl.github.io/DuckVEP/)
 
-**Variant effect prediction inside DuckDB.** Load an Ensembl transcript model once; from then on annotation is a relation you filter, join and aggregate like any table, next to your VCFs, ClinVar or population frequencies. Rows carry Sequence Ontology consequences and impact, cDNA/CDS/protein positions, amino acids, NMD predictions and HGVS. Phased calls give whole-haplotype consequences. Everything is checked against executable Ensembl VEP.
+**Variant effect prediction as a SQL relation inside DuckDB.** Load an Ensembl, RefSeq, or `--merged` transcript model once; from then on, consequence prediction, HGVS, phased whole-coding haplotypes, and LOFTEE are relations you filter, join, and aggregate next to your VCFs, ClinVar, AlphaMissense, or population frequencies—with no intermediate files and no Perl plugin glue. Everything is checked against executable Ensembl VEP 116.3.
 
-[Install](#install) · [Try it](#try-it) · [Function reference](docs/functions.md) · [Conformance](benchmarks/duckvep_conformance.md) · [Errata](ERRATA.md) · [Design](design/duckvep.md) · [R package](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/)
+[Install](#install) · [Try it](#try-it) · [Composition & plugins](#composition-and-plugins-loftee-in-sql) · [Haplotypes](#whole-haplotypes) · [Benchmarks](#speed) · [Conformance](#how-close-to-vep) · [Functions](docs/functions.md) · [R package](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/)
 
 ## Install
 
-From R, [Rduckvep](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) carries the extension sources, builds them offline and adds connection, model and haplotype helpers:
+From R, [Rduckvep](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) bundles the extension sources, builds offline, and adds connection, model, and haplotype helpers:
 
 ```r
 install.packages("Rduckvep",
@@ -74,13 +74,13 @@ install.packages("Rduckvep",
 con <- Rduckvep::rduckvep_connect()
 ```
 
-From any other DuckDB client, load the extension binary unsigned. [Building](docs/building.md) describes how to produce it from this repository.
+From any other DuckDB client, load the extension binary unsigned ([building from source](docs/building.md)):
 
 ```sh
 duckdb -unsigned -c "LOAD 'duckvep.duckdb_extension'"
 ```
 
-DuckVEP is a C extension on DuckDB's stable C API v1. CI builds and tests it against DuckDB 1.5.6, and the same build loads in DuckDB 2.0.0. `LOAD` registers functions and nothing else: it downloads nothing and creates no tables. The extension links its own htslib (for indexed FASTA and compressed caches) and cgranges. An experimental host targets DuckDB 2.0.0's version-locked C API v2 ([docs/v2-host.md](docs/v2-host.md)).
+DuckVEP targets DuckDB's stable C API `v1.5.6` (loading on DuckDB `1.5.6` and `2.0.0+`), synchronized with [DuckHTS](https://github.com/RGenomicsETL/duckhts) `2.1.0`. `LOAD` registers functions and nothing else. Setting `SET duckvep_file_system = 'duckdb'` routes FASTA, VCF/BCF, snapshot, and cache-shard reads through DuckDB's virtual file system (`httpfs`, `s3://`, `hf://`, `https://`, and DuckDB secrets); all file I/O surfaces honor `enable_external_access`. An experimental host targets DuckDB 2.0.0's unstable C API v2 ([docs/v2-host.md](docs/v2-host.md)).
 
 ### Transcript models
 
@@ -183,6 +183,37 @@ WHERE t.transcript_stable_id = 'ENST00000335295'
 GROUP BY ALL ORDER BY alleles DESC;
 ```
 
+### Composition and plugins: LOFTEE in SQL
+
+In traditional VEP pipelines, loss-of-function filtering, clinical annotations, and frequency joins require separate Perl plugins or post-processing scripts. In DuckVEP, those are ordinary SQL compositions over the same DuckDB session. Here [`duckvep_lof_sql`](docs/functions.md#duckvep_lof_sql) classifies the live ClinVar `HBB` alleles above using LOFTEE's rules and the reference sequence read directly by DuckHTS `read_fasta`:
+
+```{sql loftee, eval=TRUE}
+CREATE TABLE hbb_proj AS
+SELECT p.*
+FROM query(duckvep_annotate_projected_sql('annotatable', 'grch38')) p
+JOIN src.model_transcripts t USING (transcript_index)
+WHERE t.transcript_stable_id = 'ENST00000335295';
+
+CREATE VIEW hbb_tx AS
+SELECT t.transcript_index, r.seq_region_name, t.strand,
+       t.cds_start::BIGINT AS cds_start, t.cds_end::BIGINT AS cds_end,
+       t.transcript_biotype,
+       [struct_pack(exon_start := e.exon_start::BIGINT, exon_end := e.exon_end::BIGINT) FOR e IN t.exons] AS exons
+FROM src.model_transcripts t
+JOIN src.model_regions r USING (seq_region)
+WHERE t.transcript_stable_id = 'ENST00000335295';
+
+CREATE VIEW hbb_ref AS
+SELECT '11' AS chrom, 5225000::BIGINT AS "start", 5227500::BIGINT AS "end",
+       (SELECT SEQUENCE FROM read_fasta('Homo_sapiens.GRCh38.dna.primary_assembly.fa',
+         region := '11:5225001-5227500')) AS seq;
+
+SELECT l.lof, l.lof_filter, l.lof_flags, count(*) AS alleles
+FROM query(duckvep_lof_sql('hbb_proj', 'hbb_tx', 'hbb_ref')) l
+WHERE l.lof IS NOT NULL
+GROUP BY ALL ORDER BY alleles DESC;
+```
+
 Phased genotypes give whole-haplotype consequences. [`duckvep_coding_calls(model, path)`](docs/functions.md#duckvep_coding_calls) reads a VCF or BCF, finds the coding transcripts each record touches and decodes GT and PS only for those. [`duckvep_haplotypes`](docs/functions.md#duckvep_haplotypes) rebuilds each haplotype's transcript. Here it is the whole HG002 genome:
 
 ```{sql haplotypes, eval=TRUE}
@@ -210,9 +241,9 @@ WHERE h.prediction_reason = 'supported_domain' AND len(h.contributors) = 2
 ORDER BY r.seq_region, positions LIMIT 4;
 ```
 
-### Models from a VEP cache
+### Models from a VEP cache (Ensembl, RefSeq, and `--merged`)
 
-[`duckvep_vep_cache_transcripts`](docs/functions.md#duckvep_vep_cache_transcripts) reads a VEP cache directory as a relation: transcripts with their exons, mapper pairs, attributes, translation edits and sequences. `transcripts := 'refseq'` applies the selection of VEP `--refseq`.
+[`duckvep_vep_cache_transcripts`](docs/functions.md#duckvep_vep_cache_transcripts) reads a VEP cache directory as a relation: transcripts with their exons, mapper pairs, attributes, translation edits and sequences. `transcripts := 'refseq'` applies VEP `--refseq` selection, and `transcripts := 'merged'` builds a single Ensembl + RefSeq merged model carrying `transcript_source`.
 
 ```{sql cache, eval=TRUE}
 SELECT stable_id, version, biotype, is_canonical, len(exons) AS exons, length(peptide) AS residues
@@ -220,7 +251,11 @@ FROM duckvep_vep_cache_transcripts('vep/homo_sapiens/116_GRCh38')
 WHERE gene_symbol = 'HBB' ORDER BY is_canonical DESC, stable_id;
 ```
 
-[`scripts/build_cache_model.R`](scripts/build_cache_model.R) builds a model file from a cache directory and its reference FASTA; [the RefSeq sources note](benchmarks/data/human_refseq_grch38_sources.md) gives the commands.
+[`scripts/build_cache_model.R`](scripts/build_cache_model.R) builds a model file from a cache directory and its reference FASTA (`--transcripts ensembl|refseq|merged`); [the RefSeq sources note](benchmarks/data/human_refseq_grch38_sources.md) gives the commands.
+
+### Beyond human: multi-organism and non-standard genetic codes
+
+The model schema is species-agnostic and supports alternative genetic codes, RNA editing, and lifted circular chromosomes. Non-human differential corpora verified against executable Ensembl VEP include *Plasmodium falciparum* (Ensembl Genomes 63, `32,131/32,131` exact; [receipt](benchmarks/data/plasmodium_seed11663_differential.md)), *Mus musculus* GRCm39 ([receipt](benchmarks/data/mouse_seed11639_differential.md)), *Drosophila melanogaster* BDGP6.54 ([receipt](benchmarks/data/fly_seed11654_differential.md)), *Arabidopsis thaliana* TAIR10 ([receipt](benchmarks/data/plant_seed11663_differential.md)), and *Tetrahymena thermophila* (genetic code 6; [receipt](benchmarks/data/tetrahymena_seed11606_differential.md)), alongside human circular mitochondrial (`MT`) lifted coordinates.
 
 ## How close to VEP
 
@@ -263,15 +298,17 @@ Measured on one host (Intel i5-13500, cores pinned) with the Ensembl 116 GRCh38 
 
 | Workload | DuckVEP | Comparison |
 | --- | --- | --- |
-| Annotate GIAB HG002 (`r n(pub$variants[[1L]])` alleles), consequence codes only | `r n(round(rate("compact", 1)))` alleles/s on 1 core; `r n(round(rate("compact", 4)))` on 4 | |
-| Same, with rich columns and HGVS | `r n(round(rate("rich_hgvs", 1)))` alleles/s on 1 core; `r n(round(rate("rich_hgvs", 4)))` on 4 | |
-| HG002 end to end on 1 core: read VCF, annotate, write output | `r s1(vr$duckvep_s)` s, `r gib(vr$duckvep_rss)` peak | [vep-rs](https://github.com/natera-open-source/vep-rs) `r s1(vr$veprs_s)` s, `r gib(vr$veprs_rss)` peak |
-| HG002 whole haplotypes on 1 core, model load included | `r s1(hp$cli_s)` s from the CLI, `r s1(hp$r_s)` s from R | `bcftools csq` `r s1(hp$csq_s)` s |
+| HG002 in-DB annotation (47.28M rows), 1 core | `r s1(vr$compact_count_s)` s compact · `r s1(vr$rich_count_s)` s rich · `r s1(vr$compact_parquet_s)` s compact Parquet | [vep-rs 1.1.0](https://github.com/natera-open-source/vep-rs) (`avx2`): `r s1(vr$veprs_s)` s plain TSV (36.26M rows) |
+| HG002 cold end-to-end on 1 core (rich joined Parquet vs plain TSV) | `r s1(vr$duckvep_s)` s, `r gib(vr$duckvep_rss)` peak (47.28M rows) | `vep-rs 1.1.0`: `r s1(vr$veprs_s)` s, `r gib(vr$veprs_rss)` peak (36.26M rows) |
+| HG002 public relation scaling (`r n(pub$variants[[1L]])` alleles), 1 vs 4 cores | Compact: `r n(round(rate("compact", 1)))` → `r n(round(rate("compact", 4)))` alleles/s · Rich+HGVS: `r n(round(rate("rich_hgvs", 1)))` → `r n(round(rate("rich_hgvs", 4)))` alleles/s | |
+| HG002 whole haplotypes on 1 core, model load included | `r s1(hp$cli_s)` s from the CLI, `r s1(hp$r_s)` s from R | `bcftools csq` `r s1(hp$csq_s)` s (`vep-rs`: unsupported) |
 | Load the model | `r s2(ml$restore)` s from a snapshot (`r gib(ml$restore_rss)`) | `r s2(ml$relation_1)` s from relations (`r s2(ml$relation_8)` s on 8 threads) |
 
-On the transcripts both tools annotate, DuckVEP and vep-rs agree on `r n(vr$tuples$matching)` of `r n(vr$tuples$duckvep_tuples)` consequence tuples; executable VEP sides with DuckVEP on `r n(vr$vep_agrees_duckvep)` of the `r n(vr$disagreements)` disagreements. Snapshots are memory-mapped, so processes restoring the same file share its pages. Native memory is charged against an enforced budget: exceeding it is an error, never a truncated result.
+![DuckVEP single-core query timings on 47.28M HG002 rows vs vep-rs 1.1.0](benchmarks/figures/veprs-query-stages-1.png)
 
-Receipts: [annotation throughput](benchmarks/duckvep_throughput.md), [vep-rs comparison](benchmarks/benchmark_duckvep_vep_rs.md), [haplotypes against csq](benchmarks/data/haplotype_scale/`r hp$dir`/), [model load](benchmarks/data/duckvep_model_load.csv), [multi-job scale runs](docs/scale-runner.md).
+On the `r n(vr$tuples$duckvep_tuples)` shared-transcript tuples of HG002, DuckVEP and `vep-rs 1.1.0` agree on `r n(vr$tuples$matching)` (99.995%); on the `r n(vr$disagreements)` disagreements, executable VEP 116 sides with **DuckVEP on `r n(vr$vep_agrees_duckvep)` vs `vep-rs 1.1.0` on `r n(vr$vep_agrees_veprs)`** (0 neither). In a full-genome composition query joining DeepVariant HG002 rich+HGVS annotations against ClinVar, ClinvArbitration, AlphaMissense, gene constraint, and Ensembl regulation, DuckVEP writes **88.4M rows in 28.8 s** (5.3 GiB peak RSS). Snapshots are memory-mapped so processes share pages, and native memory is enforced against a configurable budget.
+
+Receipts: [vep-rs benchmark & capability matrix](benchmarks/benchmark_duckvep_vep_rs.md), [annotation throughput & composition](benchmarks/duckvep_throughput.md), [haplotypes against csq](benchmarks/data/haplotype_scale/`r hp$dir`/), [model load](benchmarks/data/duckvep_model_load.csv), [multi-job scale runs](docs/scale-runner.md).
 
 ## Where it differs from VEP
 
