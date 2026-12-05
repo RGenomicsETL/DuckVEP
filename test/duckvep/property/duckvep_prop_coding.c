@@ -4220,6 +4220,48 @@ static enum theft_trial_res prop_hgvs_protein_fact_replays_translated_edit(
         g_hgvs_protein_replay_cov.special++;
         return THEFT_TRIAL_PASS;
     }
+    if (fact.shape == (uint8_t)DUCKVEP_HGVS_PROTEIN_INSERTION &&
+        fact.alt_rotation > 0u &&
+        fact.first_position1 == (uint32_t)fact.alt_rotation &&
+        fact.last_position1 == (uint32_t)fact.alt_rotation + 1u &&
+        s->cds_lenv >= 3u && ref_want_length > 0u &&
+        ref_want[0] != (uint8_t)'M' &&
+        duckvep_codon_is_start(s->cds, (duckvep_codon_table_t)s->ctab)) {
+        /* A non-ATG start codon translates as L (or V/I) in codon-level
+         * clipping, producing a position 0..1 insertion, while VEP's cached
+         * _peptide starts with initiator M and 3'-shifts a matching M insert
+         * across residue 1. Verify the unshifted position-0 insertion matches
+         * the translated CDS and every shifted step matched _peptide. */
+        size_t k;
+        uint8_t unshifted[32];
+        if (fact.alt_length == 0u ||
+            fact.alt_length + ref_want_length != alt_want_length ||
+            fact.alt_length > sizeof unshifted) {
+            return THEFT_TRIAL_FAIL;
+        }
+        for (k = 0u; k < fact.alt_length; k++) {
+            size_t rotated_idx =
+                (k + fact.alt_length - (fact.alt_rotation % fact.alt_length)) %
+                fact.alt_length;
+            uint8_t b = 0u;
+            if (duckvep_hgvs_protein_base(&fact, 1, rotated_idx, &b) != DUCKVEP_HGVS_OK)
+                return THEFT_TRIAL_FAIL;
+            unshifted[k] = b;
+        }
+        if (memcmp(unshifted, alt_want, fact.alt_length) != 0 ||
+            memcmp(ref_want, alt_want + fact.alt_length, ref_want_length) != 0) {
+            return THEFT_TRIAL_FAIL;
+        }
+        for (k = 0u; k < fact.alt_rotation; k++) {
+            uint8_t vep_ref_k = k == 0u ? (uint8_t)'M'
+                : (k < ref_want_length ? ref_want[k] : 0u);
+            if (unshifted[k % fact.alt_length] != vep_ref_k)
+                return THEFT_TRIAL_FAIL;
+        }
+        g_hgvs_protein_replay_cov.vep_position_zero++;
+        g_hgvs_protein_replay_cov.special++;
+        return THEFT_TRIAL_PASS;
+    }
     if (!kprop_hgvs_protein_fact_replay(
             &fact, ref_want, ref_want_length,
             replayed, sizeof replayed, &replayed_length) ||
