@@ -59,7 +59,7 @@ SELECT t.transcript_index, t.transcript_stable_id, t.sequence_withheld_reason,
        t.rna_cds_cdna_start, t.rna_cds_cdna_end, c.cdna_coding_start, c.cdna_coding_end, l.inserted,
        length(CAST(t.cds_sequence AS VARCHAR)) AS model_cds_length, length(c.translateable_seq) AS cache_cds_length
 FROM model_transcripts t
-JOIN vep_cache c ON c.transcript_id = t.source_transcript_id
+JOIN cache_transcripts c ON c.model_tx_id = t.source_transcript_id
 LEFT JOIN edited e USING (transcript_index)
 LEFT JOIN leading_insertions l USING (transcript_index)
 WHERE (t.transcript_flags & 256) != 0;
