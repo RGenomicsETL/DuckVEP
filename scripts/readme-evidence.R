@@ -143,6 +143,8 @@ speed_evidence <- function(root = ".") {
   path <- function(...) file.path(root, ...)
   vep_rs_dir <- newest_dir(path("benchmarks", "data", "vep_rs"), "_paired$", "timings.tsv")
   timings <- read.delim(file.path(vep_rs_dir, "timings.tsv"))
+  stages <- read.delim(file.path(vep_rs_dir, "stage_timings.tsv"))
+  stage_s <- setNames(stages$seconds, stages$stage)
   adjudication <- file.path(vep_rs_dir, "adjudication.txt")
   tuples <- read_box(adjudication, "duckvep_tuples")
   verdicts <- read_box(adjudication, "verdict")
@@ -151,8 +153,12 @@ speed_evidence <- function(root = ".") {
     veprs_s = median(timings$wall_s[timings$tool == "vep-rs"]),
     duckvep_rss = median(timings$maxrss_kib[timings$tool == "duckvep"]),
     veprs_rss = median(timings$maxrss_kib[timings$tool == "vep-rs"]),
+    compact_count_s = unname(stage_s[["compact_count"]]),
+    rich_count_s = unname(stage_s[["rich_count"]]),
+    compact_parquet_s = unname(stage_s[["compact_parquet"]]),
     runs = sum(timings$tool == "duckvep"), tuples = tuples,
     vep_agrees_duckvep = sum(verdicts$n[verdicts$verdict == "VEP agrees with DuckVEP"]),
+    vep_agrees_veprs = sum(verdicts$n[verdicts$verdict == "VEP agrees with vep-rs"]),
     disagreements = tuples$only_duckvep, revision = basename(vep_rs_dir))
   load <- read.csv(path("benchmarks", "data", "duckvep_model_load.csv"),
     colClasses = c(source_revision = "character"))

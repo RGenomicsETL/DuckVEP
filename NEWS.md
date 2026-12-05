@@ -37,6 +37,7 @@ The first release.
 
 ## Protein HGVS boundaries
 
+- Stop-codon frameshifts emit VEP `116.3` (`ensembl-variation` `371b004`) extension notation (`p.Ter<pos><Alt>extTer<N-1>` / `extTer?`) in both independent-event and phased-haplotype paths.
 - First-residue frameshifts use VEP 116's `Ter?` notation in ordinary and replay paths.
 - Protein replay preserves the complete shifted genomic deletion for the validated
   incomplete-CDS transcript-start case. HGVSc keeps its independently clipped span.

@@ -276,7 +276,7 @@ SELECT contributors[1].event_index,cds,protein,hgvsp,hgvsp_status,carrier_count,
  duckvep_haplotypes('SELECT * FROM hap_anchor_calls','hap_anchor',hgvs:=true)
  ORDER BY contributors[1].event_index;
 ----
-1	ATGGGTCCTTTAA	MGPLKRTIITS*	p.(Ter4LeufsTer9)	ok	2	1	19
+1	ATGGGTCCTTTAA	MGPLKRTIITS*	p.(Ter4LeuextTer8)	ok	2	1	19
 2	ATGGGTCCTTTAA	MGPLKRTIITS*	p.(Ter4delinsLeuTer)	ok	2	1	20
 3	ATGGGTCCTTTAA	MGPLKRTIITS*	p.(Ter4delinsLeuTer)	ok	2	1	20
 4	ATGGGTCCTTTAA	MGPLKRTIITS*	p.(Ter4delinsLeuTer)	ok	2	1	21
@@ -291,7 +291,7 @@ SELECT contributors[1].event_index,cds,protein,hgvsp,hgvsp_status,carrier_count,
  phase_policy:='vep_compat',input_mode:='source_records',hgvs:=true)
  ORDER BY contributors[1].event_index;
 ----
-1	ATGGGTCCTTTAA	MGPL	p.(Ter4LeufsTer9)	ok	2	1	19	ok
+1	ATGGGTCCTTTAA	MGPL	p.(Ter4LeuextTer8)	ok	2	1	19	ok
 2	ATGGGTCCTTAA	MGP*	p.(=)	ok	2	1	20	shadowed_duplicate
 3	ATGGGTCCTTTAA	MGPL	p.(Ter4delinsLeuTer)	ok	2	1	20	ok
 4	ATGGGTCCTTTAA	MGPL	p.(Ter4delinsLeuTer)	ok	2	1	21	ok
@@ -317,7 +317,7 @@ SELECT contributors[1].event_index,hgvsp FROM (
  'hap_anchor',phase_policy:='vep_compat',input_mode:='source_records',hgvs:=true))
  ORDER BY contributors[1].event_index;
 ----
-1	p.(Ter4LeufsTer9)
+1	p.(Ter4LeuextTer8)
 2	p.(Ter4delinsLeuTer)
 3	p.(Ter4delinsLeuTer)
 4	p.(Ter4delinsLeuTer)

@@ -4833,17 +4833,32 @@ static duckvep_hgvs_status_t hgvs_protein_render_part(
                 return DUCKVEP_HGVS_INVALID_PROJECTION;
             }
             break;
-        case DUCKVEP_HGVS_PROTEIN_FRAMESHIFT:
+        case DUCKVEP_HGVS_PROTEIN_FRAMESHIFT: {
+            int ref_is_ter = fact->reference_first == (uint8_t)'*' ||
+                (fact->reference_first == (uint8_t)'X' &&
+                 duckvep_compat_enabled(profile, DUCKVEP_COMPAT_HGVS_XAA_AS_TER));
             if (!hgvs_writer_protein_locus(
                     &writer, fact->reference_first,
                     fact->first_position1, profile) ||
                 !hgvs_writer_protein_residue(
                     &writer, fact->alternate_first, profile) ||
-                !hgvs_writer_literal(&writer, "fs") ||
-                !hgvs_writer_termination(&writer, fact)) {
+                !hgvs_writer_literal(&writer, ref_is_ter ? "ext" : "fs")) {
+                return DUCKVEP_HGVS_INVALID_PROJECTION;
+            }
+            if (ref_is_ter) {
+                uint64_t dist = fact->termination_distance > 0u
+                    ? (uint64_t)fact->termination_distance - 1u : 0u;
+                if (!hgvs_writer_literal(&writer, "Ter") ||
+                    !(fact->termination_known
+                          ? hgvs_writer_uint64(&writer, dist)
+                          : hgvs_writer_char(&writer, '?'))) {
+                    return DUCKVEP_HGVS_INVALID_PROJECTION;
+                }
+            } else if (!hgvs_writer_termination(&writer, fact)) {
                 return DUCKVEP_HGVS_INVALID_PROJECTION;
             }
             break;
+        }
         case DUCKVEP_HGVS_PROTEIN_EXTENSION:
             if (!hgvs_writer_protein_locus(
                     &writer, fact->reference_first,

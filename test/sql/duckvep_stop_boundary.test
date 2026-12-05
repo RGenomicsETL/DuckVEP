@@ -99,9 +99,9 @@ FROM query(duckvep_annotate_sql('shift_events', 'stop-shift', struct_pack(
 ORDER BY event_index;
 ----
 1	stop_lost&splice_region_variant	c.241_242del	p.Ter81=	supported	0
-2	frameshift_variant&stop_lost&splice_region_variant	c.241_242del	p.Ter81AsnfsTer13	supported	1
-3	frameshift_variant&splice_region_variant	c.241_242del	p.Ter81AsnfsTer13	supported	2
-4	splice_acceptor_variant&coding_sequence_variant	c.241_242del	p.Ter81AsnfsTer13	supported	3
+2	frameshift_variant&stop_lost&splice_region_variant	c.241_242del	p.Ter81AsnextTer12	supported	1
+3	frameshift_variant&splice_region_variant	c.241_242del	p.Ter81AsnextTer12	supported	2
+4	splice_acceptor_variant&coding_sequence_variant	c.241_242del	p.Ter81AsnextTer12	supported	3
 
 query I
 SELECT duckvep_model_drop('stop-shift');

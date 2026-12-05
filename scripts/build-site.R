@@ -73,11 +73,31 @@ titles <- c(functions = "SQL function reference", errata = "Compatibility and er
 # Sections of the docs index; every published document belongs to exactly one.
 sections <- list(
   Reference = c("functions", "errata", "v2-host", "publishing-hugging-face"),
-  Contracts = c("design", "haplotype-contract", "structural-hgvs",
-    "corpus-workflow", "mane-grch37"),
-  Evidence = c("conformance", "haplotypes", "haplotypes-indel", "haplotype-scale", "projection"),
-  Performance = c("throughput", "throughput_evidence", "vep_rs", "scale-runner"))
+  `Performance and benchmarks` = c("vep_rs", "throughput", "throughput_evidence", "scale-runner"),
+  `Conformance and evidence` = c("conformance", "haplotypes", "haplotypes-indel", "haplotype-scale", "projection"),
+  `Architecture and contracts` = c("design", "haplotype-contract", "structural-hgvs",
+    "corpus-workflow", "mane-grch37"))
+descriptions <- c(
+  functions = "All 34 public SQL functions, session settings (DuckDB VFS), options, and checked examples.",
+  errata = "Known differences from Ensembl VEP 116, witnesses, and verdicts.",
+  `v2-host` = "Stable C API v1.5.6 default host vs experimental DuckDB 2.0.0 C API v2 host.",
+  `publishing-hugging-face` = "Staging, verification, and publication of prebuilt models to Hugging Face.",
+  vep_rs = "Paired single-core HG002 benchmark, in-DB vs Parquet query stages, VEP adjudication, and capability matrix against vep-rs 1.1.0.",
+  throughput = "Public relation scaling, whole-genome composition (ClinVar, AlphaMissense, regulation), and interval join plans.",
+  throughput_evidence = "Timers, output surfaces, and raw CSV receipts.",
+  `scale-runner` = "Multi-job whole-genome and cohort scale runner.",
+  conformance = "Executable Ensembl VEP differential conformance across human and non-human corpora.",
+  haplotypes = "Phased whole-coding haplotype replay, compound HGVS, and NMD evaluation.",
+  `haplotypes-indel` = "Indel and ambiguous-codon haplotype replay conformance.",
+  `haplotype-scale` = "Whole-HG002 phased haplotype scale qualification against bcftools csq.",
+  projection = "Transcript coordinate, amino-acid, and codon projection conformance.",
+  design = "Native kernel, model representation, memory budget, and SQL builder architecture.",
+  `haplotype-contract` = "Formal specification of the duckvep-coding haplotype domain and ejc50 NMD rule.",
+  `structural-hgvs` = "Breakend identity, fusion evidence, and exact-span structural HGVS profile.",
+  `corpus-workflow` = "Reproducible differential corpus generation and oracle capture.",
+  `mane-grch37` = "MANE v1.5 coordinate mapping and authority tables on GRCh37.")
 stopifnot(setequal(names(titles), names(documents)),
+  setequal(names(descriptions), names(documents)),
   setequal(unlist(sections), names(documents)), !anyDuplicated(unlist(sections)))
 
 published <- c(README.md = "index.html",
@@ -166,7 +186,8 @@ for (page in names(documents)) {
 }
 index <- unlist(lapply(names(sections), function(section) {
   pages <- sections[[section]]
-  c(paste("##", section), "", sprintf("- [%s](%s.html)", titles[pages], pages), "")
+  c(paste("##", section), "",
+    sprintf("- **[%s](%s.html)** — %s", titles[pages], pages, descriptions[pages]), "")
 }))
 litedown::mark(text = c(metadata("Documentation", docs_header, "../assets/landing.css", toc = FALSE),
   sprintf("Reference, contracts and evidence for DuckVEP, built from revision [`%s`](%s/tree/%s).",

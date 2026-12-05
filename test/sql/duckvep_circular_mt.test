@@ -151,7 +151,7 @@ SELECT count(*) AS result_rows, count(*) FILTER (WHERE transcript_hgvs IS NOT NU
     coalesce(protein_hgvs_status, '~')), chr(10) ORDER BY event_index, transcript_index NULLS FIRST, regulation_feature_index NULLS FIRST)) AS fingerprint
 FROM mt_result;
 ----
-248673	11027	bdf05e418f386cacbbf85f7a98e590be
+248673	11027	5a6909ae6c5945b3c7ff8ecb72c167ad
 
 # A snapshot of the model restores to the same arrays and the same annotation, reference FASTA included.
 query I
@@ -191,7 +191,7 @@ SELECT count(*) AS result_rows, count(*) FILTER (WHERE transcript_hgvs IS NOT NU
     coalesce(protein_hgvs_status, '~')), chr(10) ORDER BY event_index, transcript_index NULLS FIRST, regulation_feature_index NULLS FIRST)) AS fingerprint
 FROM mt_result;
 ----
-248673	11027	bdf05e418f386cacbbf85f7a98e590be
+248673	11027	5a6909ae6c5945b3c7ff8ecb72c167ad
 
 statement error
 SELECT duckvep_model_restore('mt_snapshot', '__TEST_DIR__/mt.dvsnap');

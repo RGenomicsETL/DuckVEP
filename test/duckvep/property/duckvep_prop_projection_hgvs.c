@@ -877,8 +877,8 @@ TEST hgvs_protein_pair_reuses_fused_facts_and_bounds_shift_scratch(void) {
         "AAAAAAAAAAATGGGTCCTTAAAAAGAACAATAATAACTAGCTGAAAAAAAAAAA";
     static const uint32_t positions[] = {18u, 19u, 20u, 21u, 20u, 17u};
     static const char *alleles[] = {"CCA", "TTT", "TTT", "ATA", "TTG", "CCC"};
-    static const char *expected[] = {NULL, "p.Ter4LeufsTer9", "p.Ter4delinsLeuTer",
-        "p.Ter4delinsLeuTer", "p.Ter4=", "p.Ter4LeufsTer9"};
+    static const char *expected[] = {NULL, "p.Ter4LeuextTer8", "p.Ter4delinsLeuTer",
+        "p.Ter4delinsLeuTer", "p.Ter4=", "p.Ter4LeuextTer8"};
     struct kprop_proj_scene s = {0};
     s.chrom = 0u; s.tstart = 11u; s.tend = 45u; s.strand = 1;
     s.excnt = 1u; s.cds_s = 11u; s.cds_e = 22u;
