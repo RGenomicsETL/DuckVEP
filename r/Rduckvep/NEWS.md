@@ -2,7 +2,7 @@
 
 The first release. It bundles DuckVEP 2.0.0.
 
-- The bundled extension reads VEP caches with `duckvep_vep_cache_transcripts()`, annotates Ensembl, RefSeq, and `--merged` models, and applies transcript RNA edits as segments split at the edits.
+- The bundled extension targets Ensembl VEP `116.3` (`extTer` stop-codon frameshift notation), reads VEP caches with `duckvep_vep_cache_transcripts()`, annotates Ensembl, RefSeq, and `--merged` models, and applies transcript RNA edits as segments split at the edits.
 - Session settings `duckvep_file_system` (`'htslib'` or `'duckdb'`) and `duckvep_remote_block_size` route FASTA, VCF/BCF, snapshot, and cache-shard reads through DuckDB's virtual file system (`httpfs`, `s3://`, `hf://`, `https://`, DuckDB secrets), synchronized with DuckHTS `2.1.0`, and all file I/O surfaces honor `enable_external_access`.
 
 - String arguments of the model and haplotype functions must each be one nonempty string, and `overwrite` and `hgvs` must be `TRUE` or `FALSE`; the error names the argument.

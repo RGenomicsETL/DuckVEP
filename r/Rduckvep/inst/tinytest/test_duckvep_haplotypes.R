@@ -252,7 +252,7 @@ local({
     "v(event_index,position,reference,alternate)")
   inputs <- dbGetQuery(con, calls)
   # These are per-record executable VEP-116 suffixes, not HGVS-rule corrections.
-  expected <- c("p.(Ter4LeufsTer9)", rep("p.(Ter4delinsLeuTer)", 3L))
+  expected <- c("p.(Ter4LeuextTer8)", rep("p.(Ter4delinsLeuTer)", 3L))
   baseline <- list()
   for (threads in c(1L, 4L)) for (route in c("strict", "vep_compat", "source_records")) {
     dbExecute(con, paste("SET threads =", threads))

@@ -36,8 +36,8 @@ CREATE TABLE ev AS SELECT i::UBIGINT event_index, s::UINTEGER seq_region, p::UBI
 query ITTT
 SELECT event_index, consequence, protein_hgvs, duckvep_status FROM query(duckvep_annotate_sql('ev', 'mt_stop', struct_pack(hgvs := true, rich := true, upstream_distance := 0, downstream_distance := 0))) ORDER BY event_index;
 ----
-1	frameshift_variant&stop_lost	p.Ter3HisfsTer?	supported
+1	frameshift_variant&stop_lost	p.Ter3HisextTer?	supported
 2	coding_sequence_variant	p.Ter3Leu	supported
-3	frameshift_variant&stop_lost	p.Ter3HisfsTer?	supported
+3	frameshift_variant&stop_lost	p.Ter3HisextTer?	supported
 4	coding_sequence_variant	p.Ter3Leu	supported
 5	inframe_insertion	NULL	supported
