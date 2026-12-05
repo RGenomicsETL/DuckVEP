@@ -4,8 +4,9 @@
 -- vep_cache_rna_check with cdna_eq, cds_eq or bounds_eq false, except for the
 -- class start_in_insertion: the cache's coding start lies in bases that an RNA
 -- insertion adds before the first genomic base of the cDNA, which the model's
--- raw-cDNA coding authority cannot express. Those transcripts keep the CDS of
--- the genome and are listed by the build.
+-- raw-cDNA coding authority cannot express. scripts/build_cache_model.R
+-- withholds those transcripts' coding sequences (sequence_withheld_reason =
+-- 'rna_edit') and lists them.
 --
 -- The model holds the unedited cDNA and the edit list; the edited cDNA is the
 -- unedited one with each edit [cdna_start, cdna_end] replaced by its

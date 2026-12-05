@@ -38,8 +38,9 @@ for a merged cache, `ensembl` for an Ensembl cache.
 `duckvep_ensembl_*_sql` builders read. For every modelled RNA-edited transcript the
 builder compares the cached edited cDNA, CDS and coding bounds with the model
 (`scripts/vep_cache_rna_check.sql`) and stops on a difference. A transcript whose
-cached CDS starts in bases that a 5′ RNA insertion adds keeps the genomic CDS and
-is listed in the build output.
+cached CDS starts in bases that a 5′ RNA insertion adds has its coding sequence
+withheld (`sequence_withheld_reason = 'rna_edit'`) and is listed in the build
+output.
 
 ## Transcript selection
 

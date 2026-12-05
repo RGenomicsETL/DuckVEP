@@ -1,0 +1,94 @@
+# name: test/sql/duckvep_rna_start_in_insertion.test
+# description: A coding transcript with a 5' RNA insertion whose CDS is withheld loads cleanly and refuses coding calls
+# group: [duckvep]
+
+require duckvep
+
+# A transcript whose cached CDS starts inside a 5' RNA insertion (1 0 <seq>)
+# has its coding sequence withheld by scripts/build_cache_model.R (cds_sequence,
+# codon_table, pre/post CDS sequences and raw RNA coding authority NULL;
+# cdna_sequence and the declared RNA edit programme retained). Coding variants
+# return unresolved with no protein HGVS; flanking variants remain supported.
+
+statement ok
+CREATE TABLE regions AS SELECT 0::UINTEGER seq_region, 60::UBIGINT sequence_length, 'edge'::VARCHAR seq_region_name;
+
+statement ok
+CREATE TABLE rtx AS
+SELECT 0::UINTEGER transcript_index,
+       0::UINTEGER seq_region,
+       25::UBIGINT transcript_start,
+       45::UBIGINT transcript_end,
+       1::TINYINT strand,
+       0::UINTEGER gene_index,
+       275::UBIGINT transcript_flags,
+       25::UBIGINT cds_start,
+       39::UBIGINT cds_end,
+       NULL::BLOB cds_sequence,
+       NULL::UTINYINT codon_table,
+       NULL::BLOB pre_cds_sequence,
+       NULL::BLOB post_cds_sequence,
+       'CTGGCCAAAGCCTAAACGTAC'::BLOB cdna_sequence,
+       NULL::UBIGINT rna_cds_cdna_start,
+       NULL::UBIGINT rna_cds_cdna_end,
+       NULL::UTINYINT rna_codon_table;
+
+statement ok
+CREATE TABLE rex AS
+SELECT 0::UINTEGER transcript_index,
+       25::UBIGINT exon_start,
+       45::UBIGINT exon_end,
+       1::UBIGINT exon_cdna_start,
+       21::UBIGINT exon_cdna_end,
+       0::TINYINT phase,
+       -1::TINYINT end_phase;
+
+statement ok
+CREATE TABLE red AS
+SELECT 0::UINTEGER transcript_index,
+       1::UINTEGER cdna_start,
+       0::UINTEGER cdna_end,
+       ''::VARCHAR expected_substrate,
+       'ATG'::VARCHAR alternate_sequence,
+       'insertion'::VARCHAR operation_kind,
+       'Ensembl116:_rna_edit'::VARCHAR programme_name,
+       'transcript_attrib:SeqEdit'::VARCHAR evidence_name,
+       0::UTINYINT boundary_overrides;
+
+query I
+SELECT loaded
+FROM duckvep_model_load(
+    'withheld_ins',
+    'SELECT * FROM regions',
+    'SELECT * FROM rtx',
+    'SELECT * FROM rex',
+    reference_fasta := '__WORKING_DIRECTORY__/test/data/duckvep/mapper_edges.fa',
+    rna_edit_query := 'SELECT * FROM red'
+);
+----
+1
+
+statement ok
+CREATE TABLE ev AS
+SELECT i::UBIGINT event_index,
+       0::UINTEGER seq_region,
+       p::UBIGINT AS position,
+       r AS reference,
+       a AS alternate,
+       NULL::UBIGINT end_position,
+       NULL::VARCHAR structural_type,
+       NULL::VARCHAR copy_change,
+       NULL::UINTEGER mate_seq_region,
+       NULL::UBIGINT mate_position
+FROM (VALUES
+    (1, 28, 'G', 'A'),
+    (2, 40, 'A', 'G')
+) s(i, p, r, a);
+
+query ITTTT
+SELECT event_index, consequence, duckvep_status, duckvep_reason, protein_hgvs
+FROM query(duckvep_annotate_sql('ev', 'withheld_ins', struct_pack(rich := true, hgvs := true, upstream_distance := 0, downstream_distance := 0)))
+ORDER BY event_index;
+----
+1	coding_sequence_variant	unresolved	missing_sequence	NULL
+2	3_prime_UTR_variant	supported	NULL	NULL
