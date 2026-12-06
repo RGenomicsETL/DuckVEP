@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f24"/>
+      <stop offset="55%" stop-color="#141b3d"/>
+      <stop offset="100%" stop-color="#1b2352"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fff100"/>
+      <stop offset="60%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ff4b2b"/>
+    </linearGradient>
+    <linearGradient id="duckBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffe600"/>
+      <stop offset="100%" stop-color="#facc15"/>
+    </linearGradient>
+    <linearGradient id="blueBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="emeraldBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1600" height="7" fill="url(#accentBar)"/>
+  <circle cx="1520" cy="840" r="240" fill="#3b82f6" opacity="0.06"/>
+  <circle cx="120" cy="820" r="190" fill="#fff100" opacity="0.04"/>
+  <rect x="64" y="42" width="10" height="22" rx="3" fill="#fff100"/>
+  <text x="86" y="59" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" letter-spacing="2.2" fill="#fff100">DUCKVEP 2.0  ·  ZERO EXTRA CLI FLAGS</text>
+  <text x="64" y="114" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="44" font-weight="800" fill="#ffffff">Every VEP CLI Flag Is Just Plain SQL</text>
+  <text x="64" y="150" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="21" font-weight="400" fill="#cbd5e1">MANE, canonical, --pick, filter_vep, --merged, and LOFTEE are ordinary columns, WHERE, and QUALIFY</text>
+
+  <g transform="translate(1485, 34) scale(0.135)">
+    <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="#1f2759" stroke="#fff100" stroke-width="14"/>
+    <rect x="102" y="185" width="316" height="10" rx="5" fill="#fff100"/>
+    <rect x="130" y="170" width="54" height="40" rx="8" fill="#fff100"/>
+    <rect x="215" y="170" width="90" height="40" rx="8" fill="#fff100"/>
+    <rect x="335" y="170" width="60" height="40" rx="8" fill="#fff100"/>
+    <rect x="252" y="156" width="16" height="68" rx="8" fill="#ff4b2b"/>
+    <text x="260" y="348" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="112" font-weight="800" fill="#ffffff">VEP</text>
+    <text x="260" y="455" text-anchor="middle" font-family="'Inter', sans-serif" font-size="68" font-weight="700" fill="#fff100">2.0</text>
+  </g>
+
+  <rect x="64" y="192" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="82" y="208" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="94" y="229" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--mane / --mane_select</text>
+  <text x="362" y="230" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="392" y="229" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="82" y="266" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">t.mane_select_refseq, t.mane_plus_clinical_refseq</text>
+  <rect x="64" y="300" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="82" y="316" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="94" y="337" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--canonical</text>
+  <text x="362" y="338" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="392" y="337" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="82" y="374" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">(t.transcript_flags &amp; 1) != 0</text>
+  <rect x="64" y="408" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="82" y="424" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="94" y="445" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--pick / --per_gene</text>
+  <text x="362" y="446" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="392" y="445" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="82" y="482" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">QUALIFY row_number() OVER (PARTITION BY event_index ...) = 1</text>
+  <rect x="64" y="516" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="82" y="532" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="94" y="553" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--hgvs --distance 5000</text>
+  <text x="362" y="554" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="392" y="553" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="82" y="590" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">struct_pack(rich := true, hgvs := true, distance := 5000)</text>
+  <rect x="816" y="192" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="834" y="208" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="846" y="229" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">filter_vep</text>
+  <text x="1114" y="230" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="1144" y="229" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="834" y="266" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">WHERE a.impact IN ('HIGH', 'MODERATE') AND t.mane_select_refseq IS NOT NULL</text>
+  <rect x="816" y="300" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="834" y="316" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="846" y="337" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--regulatory</text>
+  <text x="1114" y="338" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="1144" y="337" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="834" y="374" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">Bundled in duckvep_regulation_features (GRCh38 Ensembl &amp; Merged)</text>
+  <rect x="816" y="408" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="834" y="424" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="846" y="445" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--refseq / --merged</text>
+  <text x="1114" y="446" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="1144" y="445" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="834" y="482" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">ATTACH 'homo_sapiens_merged_116_GRCh38.duckdb' (823K transcripts)</text>
+  <rect x="816" y="516" width="720" height="92" rx="14" fill="#151b3d" stroke="#2b3872" stroke-width="1.4" filter="url(#cardShadow)"/>
+  <rect x="834" y="532" width="266" height="32" rx="7" fill="#2a1924" stroke="#ff4b2b" stroke-width="1"/>
+  <text x="846" y="553" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="700" fill="#fca5a5">--plugin NMD / LoF</text>
+  <text x="1114" y="554" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" font-weight="700" fill="#fff100">-&gt;</text>
+  <text x="1144" y="553" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" font-weight="700" fill="#34d399">PLAIN SQL</text>
+  <text x="834" y="590" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" font-weight="600" fill="#ffffff">nmd := true  +  native duckvep_lof_sql(...)</text>
+  <rect x="64" y="636" width="1472" height="184" rx="16" fill="#090d1f" stroke="#fff100" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <text x="92" y="668" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14" font-weight="700" letter-spacing="1.6" fill="#fff100">SIGNED DUCKDB 2.0  ·  COPY DIRECTLY TO BGZF VCF</text>
+  <text x="92" y="704" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16.5" fill="#60a5fa">INSTALL AND LOAD <tspan fill="#ffffff">duckvep</tspan> FROM <tspan fill="#fff100">rgenomicsetl</tspan>;</text>
+  <text x="92" y="734" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16.5" fill="#34d399">COPY (<tspan fill="#ffffff">SELECT chrom, pos, id, ref, alt, qual, filter, info, csq FROM annotated_vcf</tspan>)</text>
+  <text x="92" y="764" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16.5" fill="#34d399">TO <tspan fill="#fff100">'cohort.annotated.vcf.gz'</tspan> <tspan fill="#ffffff">(FORMAT csq, HEADER_VCF 'cohort.vcf.gz', COMPRESSION 'bgzf');</tspan></text>
+  <text x="92" y="798" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" fill="#94a3b8">Try it live in your browser (no install):  <tspan font-family="'DejaVu Sans Mono', 'Go Mono', monospace" fill="#60a5fa">rgenomicsetl.github.io/DuckVEP/demo/</tspan></text>
+
+  <line x1="64" y1="842" x2="1536" y2="842" stroke="#2d3a6e" stroke-width="1.5"/>
+  <text x="64" y="874" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="600" fill="#cbd5e1">github.com/RGenomicsETL/DuckVEP</text>
+  <text x="480" y="874" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" fill="#94a3b8">Signed DuckDB 2.0 Extension  ·  Ensembl 116 Models on Hugging Face  ·  Browser Wasm Demo</text>
+  <text x="1536" y="874" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#fff100">04 / 04</text>
+</svg>
+

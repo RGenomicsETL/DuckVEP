@@ -140,6 +140,53 @@ pc_tbl <- data.frame(
 knitr::kable(pc_tbl, align = c("l", "r", "r", "r"), format = "pipe")
 ```
 
+```{r per-contig-rss, fig.height=4.4, fig.cap="Peak RSS (GiB) across single-core HG002 whole-genome modes (47.28M rows for DuckVEP, 36.26M for vep-rs). Dashed line marks the 512 MB DuckDB memory_limit."}
+pc_plot <- data.frame(
+  label = c(
+    "DuckVEP per-contig\ncompact count",
+    "DuckVEP per-contig\ncompact Parquet",
+    "DuckVEP per-contig\nrich Parquet",
+    "vep-rs 1.1.0\nplain TSV",
+    "DuckVEP whole-genome\n:memory: rich Parquet"
+  ),
+  rss_gib = c(
+    pc$maxrss_kib / 1048576,
+    med("vep-rs", "maxrss_kib") / 1048576,
+    med("duckvep", "maxrss_kib") / 1048576
+  ),
+  wall_s = c(
+    pc$wall_s,
+    med("vep-rs", "wall_s"),
+    med("duckvep", "wall_s")
+  ),
+  group = c("Per-contig", "Per-contig", "Per-contig", "vep-rs", "Whole-genome"),
+  stringsAsFactors = FALSE
+)
+pc_plot$label <- factor(pc_plot$label, levels = rev(pc_plot$label))
+ggplot(pc_plot, aes(rss_gib, label, fill = group)) +
+  geom_vline(xintercept = 0.5, linetype = "dashed", color = "#009E73", linewidth = 0.7) +
+  annotate("text", x = 0.53, y = Inf, label = "memory_limit = 512 MB",
+    color = "#007A5A", size = 3.6, hjust = 0, vjust = 1.4, fontface = "bold") +
+  geom_col(width = 0.62, alpha = 0.9) +
+  geom_text(aes(label = sprintf("%.2f GiB  (%.1f s)", rss_gib, wall_s)),
+    hjust = -0.08, size = 3.9, fontface = "bold", color = "#1F2937") +
+  scale_fill_manual(values = c(
+    `Per-contig` = "#009E73",
+    `vep-rs` = "#6B7280",
+    `Whole-genome` = "#0072B2"
+  )) +
+  scale_x_continuous("Peak RSS (GiB)", limits = c(0, NA), expand = expansion(mult = c(0, 0.32))) +
+  labs(
+    title = "Peak memory (RSS) on one core: per-contig slicing vs whole-genome",
+    subtitle = "Per-contig DuckVEP stays under 0.43 GiB (half to one-third of vep-rs 1.1.0)",
+    y = NULL
+  ) +
+  guides(fill = "none") +
+  theme_minimal(base_size = 13.5) +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(),
+    plot.title = element_text(face = "bold"), plot.title.position = "plot")
+```
+
 ## 4-thread scaling and `preserve_insertion_order = false`
 
 Because every annotated row carries `event_index` (the input ordinal) and `(seq_region, position)`, disabling DuckDB's single-writer insertion-order buffer (`SET preserve_insertion_order = false`) loses no ordering information while unlocking full 4-thread Parquet writing. Measured on pinned CPUs `0-3` (HG002 GRCh38, DuckDB 2.0.0 vs `vep-rs 1.1.0 --fork 4`):
@@ -167,6 +214,52 @@ ft_tbl <- data.frame(
   check.names = FALSE
 )
 knitr::kable(ft_tbl, align = c("l", "r", "r", "r"), format = "pipe")
+```
+
+```{r four-thread-wall, fig.height=5.2, fig.cap="4-thread HG002 wall time (CPUs 0-3). Disabling insertion-order buffering cuts DuckVEP compact Parquet from 14.44 s to 6.67 s (3.4x faster than vep-rs 1.1.0 Parquet)."}
+ft_short <- c(
+  in_db_compact_count = "DuckVEP in-DB compact count",
+  in_db_rich_count = "DuckVEP in-DB rich count",
+  compact_parquet_snappy_pto = "DuckVEP compact Parquet (order=false, PTO)",
+  compact_parquet_snappy_single = "DuckVEP compact Parquet (order=false, single)",
+  tab_tsv = "vep-rs 1.1.0 --fork 4 plain TSV",
+  rich_joined_parquet_uncomp = "DuckVEP rich joined Parquet (uncompressed)",
+  rich_joined_parquet_snappy = "DuckVEP rich joined Parquet (Snappy)",
+  compact_parquet_snappy_default = "DuckVEP compact Parquet (order=true, Snappy)",
+  compact_parquet_zstd_default = "DuckVEP compact Parquet (order=true, ZSTD)",
+  parquet = "vep-rs 1.1.0 --fork 4 Parquet"
+)
+ft_plot <- ft
+ft_plot$label <- unname(ft_short[ft_plot$mode])
+ft_plot <- ft_plot[order(ft_plot$wall_s), ]
+ft_plot$label <- factor(ft_plot$label, levels = rev(ft_plot$label))
+ft_plot$group <- ifelse(ft_plot$tool == "vep-rs", "vep-rs",
+  ifelse(ft_plot$preserve_insertion_order == "false", "DuckVEP (order=false)",
+    ifelse(grepl("^in_db_", ft_plot$mode), "DuckVEP (in-DB)", "DuckVEP (order=true)")))
+veprs_tsv_4t <- ft$wall_s[ft$mode == "tab_tsv"]
+veprs_pq_4t <- ft$wall_s[ft$mode == "parquet"]
+ggplot(ft_plot, aes(wall_s, label, fill = group)) +
+  geom_vline(xintercept = veprs_tsv_4t, linetype = "dashed", color = "#6B7280", linewidth = 0.6) +
+  geom_vline(xintercept = veprs_pq_4t, linetype = "dotted", color = "#374151", linewidth = 0.7) +
+  geom_col(width = 0.66, alpha = 0.92) +
+  geom_text(aes(label = sprintf("%.2f s", wall_s)), hjust = -0.12, size = 3.8, fontface = "bold", color = "#1F2937") +
+  scale_fill_manual(values = c(
+    `DuckVEP (in-DB)` = "#0072B2",
+    `DuckVEP (order=false)` = "#009E73",
+    `DuckVEP (order=true)` = "#56B4E9",
+    `vep-rs` = "#6B7280"
+  )) +
+  scale_x_continuous("Wall time (seconds)", limits = c(0, NA), expand = expansion(mult = c(0, 0.2))) +
+  labs(
+    title = "4-thread HG002 wall time: DuckVEP vs vep-rs 1.1.0",
+    subtitle = "47.28M rows (DuckVEP) vs 36.26M rows (vep-rs) on pinned CPUs 0-3",
+    y = NULL, fill = NULL
+  ) +
+  theme_minimal(base_size = 13.5) +
+  theme(legend.position = "bottom", legend.location = "plot",
+    legend.text = element_text(size = 11),
+    panel.grid.minor = element_blank(), panel.grid.major.y = element_blank(),
+    plot.title = element_text(face = "bold"), plot.title.position = "plot")
 ```
 
 ## Capabilities and scope

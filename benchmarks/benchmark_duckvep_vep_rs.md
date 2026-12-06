@@ -86,6 +86,17 @@ while still emitting all 47.28M rows (including bgzipped VCF decoding):
 | DuckVEP whole-genome `:memory:`, rich joined Parquet (baseline)  | 47,278,065 |   33.71 s |     2.63 GiB |
 | vep-rs 1.1.0 (`avx2`), plain TSV                                 | 36,258,238 |   23.22 s |     0.82 GiB |
 
+<div class="figure" style="text-align: center">
+
+<img src="figures/veprs-per-contig-rss-1.png" alt="Peak RSS (GiB) across single-core HG002 whole-genome modes (47.28M rows for DuckVEP, 36.26M for vep-rs). Dashed line marks the 512 MB DuckDB memory_limit." width="100%" />
+<p class="caption">
+Peak RSS (GiB) across single-core HG002 whole-genome modes (47.28M rows
+for DuckVEP, 36.26M for vep-rs). Dashed line marks the 512 MB DuckDB
+memory_limit.
+</p>
+
+</div>
+
 ## 4-thread scaling and `preserve_insertion_order = false`
 
 Because every annotated row carries `event_index` (the input ordinal)
@@ -107,6 +118,17 @@ Measured on pinned CPUs `0-3` (HG002 GRCh38, DuckDB 2.0.0 vs
 | DuckVEP compact Parquet (`preserve_insertion_order=true`, ZSTD)                         | 47,278,065 |   14.50 s |       46 MB |
 | vep-rs 1.1.0 `--fork 4` plain TSV                                                       | 36,261,182 |   11.28 s |      3.9 GB |
 | vep-rs 1.1.0 `--fork 4` Parquet                                                         | 36,261,182 |   22.39 s |      133 MB |
+
+<div class="figure" style="text-align: center">
+
+<img src="figures/veprs-four-thread-wall-1.png" alt="4-thread HG002 wall time (CPUs 0-3). Disabling insertion-order buffering cuts DuckVEP compact Parquet from 14.44 s to 6.67 s (3.4x faster than vep-rs 1.1.0 Parquet)." width="100%" />
+<p class="caption">
+4-thread HG002 wall time (CPUs 0-3). Disabling insertion-order buffering
+cuts DuckVEP compact Parquet from 14.44 s to 6.67 s (3.4x faster than
+vep-rs 1.1.0 Parquet).
+</p>
+
+</div>
 
 ## Capabilities and scope
 
