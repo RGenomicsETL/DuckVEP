@@ -372,6 +372,43 @@ WHERE gene_symbol = 'HBB' ORDER BY is_canonical DESC, stable_id;
 
 Build a standalone model from any cache with [`scripts/build_cache_model.R`](scripts/build_cache_model.R) ([RefSeq sources](benchmarks/data/human_refseq_grch38_sources.md)).
 
+### 5. Exporting to Parquet, TSV, or CSQ-annotated VCF
+
+Because every annotated row carries `event_index` (exact input ordinal) and `(seq_region, position)`, `SET preserve_insertion_order = false` unlocks full parallel `COPY` throughput without losing orderability *(keep default ordering or add `ORDER BY` when streaming directly into `duckvep_haplotypes`)*:
+
+``` sql
+SET preserve_insertion_order = false;
+
+-- Parallel Parquet (ZSTD shrinks 47.28M HG002 compact rows to 46 MB; 6.7 s at 4 cores)
+COPY (SELECT * FROM hbb) TO 'hbb.parquet' (FORMAT parquet, COMPRESSION zstd);
+
+-- Tab-delimited TSV
+COPY (SELECT * FROM hbb ORDER BY pos, ref, alt)
+  TO 'hbb.tsv' (FORMAT csv, DELIMITER '\t', HEADER true);
+
+-- CSQ-annotated VCF (preserving the input header via DuckHTS read_hts_header)
+COPY (
+  SELECT line FROM (
+    SELECT 0 AS grp, row_number() OVER () AS ord, line
+    FROM read_hts_header('clinvar_20260706.vcf.gz', mode := 'raw')
+    WHERE NOT starts_with(line, '#CHROM')
+    UNION ALL
+    SELECT 1, 0, '##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence|IMPACT|HGVSc|HGVSp">'
+    UNION ALL
+    SELECT 2, 0, line FROM read_hts_header('clinvar_20260706.vcf.gz', mode := 'raw')
+    WHERE starts_with(line, '#CHROM')
+    UNION ALL
+    SELECT 3, c.POS,
+      concat_ws(chr(9), c.CHROM, c.POS::VARCHAR, coalesce(c.ID, '.'), c.REF,
+        array_to_string(c.ALT, ','), coalesce(c.QUAL::VARCHAR, '.'), 'PASS',
+        'CSQ=' || string_agg(concat_ws('|', h.consequence, h.impact,
+          coalesce(h.transcript_hgvs, ''), coalesce(h.protein_hgvs, '')), ','))
+    FROM clinvar c JOIN hbb h ON h.clinvar_id = c.ID
+    GROUP BY c.CHROM, c.POS, c.ID, c.REF, c.ALT, c.QUAL
+  ) ORDER BY grp, ord
+) TO 'hbb.annotated.vcf' (FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER '\x01');
+```
+
 ## Engineering discipline & errata
 
 Every semantic claim is bound to a clean Git commit, locked oracle receipt, and executable verification gate—never hand-waved:

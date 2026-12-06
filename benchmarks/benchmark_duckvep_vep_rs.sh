@@ -144,7 +144,7 @@ rm -f "$prep_expected"
 
 duckvep_setup_sql() {
   cat <<SQL
-SET threads=$1; SET memory_limit='8GB';
+SET threads=$1; SET memory_limit='8GB'; SET preserve_insertion_order=false;
 LOAD $sql_ext;
 SELECT duckvep_model_restore('g', 'model.dvsnap');
 CREATE TEMP TABLE ev AS

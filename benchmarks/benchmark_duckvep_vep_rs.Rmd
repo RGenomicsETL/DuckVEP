@@ -140,6 +140,35 @@ pc_tbl <- data.frame(
 knitr::kable(pc_tbl, align = c("l", "r", "r", "r"), format = "pipe")
 ```
 
+## 4-thread scaling and `preserve_insertion_order = false`
+
+Because every annotated row carries `event_index` (the input ordinal) and `(seq_region, position)`, disabling DuckDB's single-writer insertion-order buffer (`SET preserve_insertion_order = false`) loses no ordering information while unlocking full 4-thread Parquet writing. Measured on pinned CPUs `0-3` (HG002 GRCh38, DuckDB 2.0.0 vs `vep-rs 1.1.0 --fork 4`):
+
+```{r four-thread-table, results='asis'}
+ft <- read.delim(file.path(data_dir, "four_thread_timings.tsv"), stringsAsFactors = FALSE)
+ft_labels <- c(
+  in_db_compact_count = "DuckVEP in-DB compact count",
+  in_db_rich_count = "DuckVEP in-DB rich count",
+  compact_parquet_snappy_pto = "DuckVEP compact Parquet (`preserve_insertion_order=false`, Snappy, `PER_THREAD_OUTPUT`)",
+  compact_parquet_snappy_single = "DuckVEP compact Parquet (`preserve_insertion_order=false`, Snappy, single file)",
+  rich_joined_parquet_uncomp = "DuckVEP rich joined Parquet (uncompressed)",
+  rich_joined_parquet_snappy = "DuckVEP rich joined Parquet (Snappy)",
+  compact_parquet_snappy_default = "DuckVEP compact Parquet (`preserve_insertion_order=true`, default Snappy)",
+  compact_parquet_zstd_default = "DuckVEP compact Parquet (`preserve_insertion_order=true`, ZSTD)",
+  tab_tsv = "vep-rs 1.1.0 `--fork 4` plain TSV",
+  parquet = "vep-rs 1.1.0 `--fork 4` Parquet"
+)
+ft_tbl <- data.frame(
+  Workload = unname(ft_labels[ft$mode]),
+  Rows = n(ft$output_rows),
+  `Wall time` = sprintf("%.2f s", ft$wall_s),
+  `Output size` = ifelse(ft$output_mb == 0, "—",
+    ifelse(ft$output_mb >= 1024, sprintf("%.1f GB", ft$output_mb / 1024), sprintf("%d MB", ft$output_mb))),
+  check.names = FALSE
+)
+knitr::kable(ft_tbl, align = c("l", "r", "r", "r"), format = "pipe")
+```
+
 ## Capabilities and scope
 
 The HG002 timed run above exercises unphased single-variant consequence classification on GTF transcripts. Outside that common denominator, DuckVEP and `vep-rs` take different architectural approaches: `vep-rs` is a standalone drop-in VEP CLI with a built-in plugin catalog over local files, whereas DuckVEP is an in-database SQL relation and R package (`Rduckvep`) with phased whole-coding haplotypes, direct VEP cache reading, DuckDB VFS remote I/O, and arbitrary SQL composition:

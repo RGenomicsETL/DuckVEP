@@ -86,6 +86,28 @@ still emitting all 47.28M rows (including bgzipped VCF decoding):
 | DuckVEP whole-genome `:memory:`, rich joined Parquet (baseline)  | 47,278,065 |   33.71 s |     2.63 GiB |
 | vep-rs 1.1.0 (`avx2`), plain TSV                                 | 36,258,238 |   23.22 s |     0.82 GiB |
 
+## 4-thread scaling and `preserve_insertion_order = false`
+
+Because every annotated row carries `event_index` (the input ordinal)
+and `(seq_region, position)`, disabling DuckDB’s single-writer
+insertion-order buffer (`SET preserve_insertion_order = false`) loses no
+ordering information while unlocking full 4-thread Parquet writing.
+Measured on pinned CPUs `0-3` (HG002 GRCh38, DuckDB 2.0.0 vs
+`vep-rs 1.1.0 --fork 4`):
+
+| Workload                                                                                |       Rows | Wall time | Output size |
+|:----------------------------------------------------------------------------------------|-----------:|----------:|------------:|
+| DuckVEP in-DB compact count                                                             | 47,278,065 |    1.50 s |           — |
+| DuckVEP in-DB rich count                                                                | 47,278,065 |    3.50 s |           — |
+| DuckVEP compact Parquet (`preserve_insertion_order=false`, Snappy, `PER_THREAD_OUTPUT`) | 47,278,065 |    6.67 s |       70 MB |
+| DuckVEP compact Parquet (`preserve_insertion_order=false`, Snappy, single file)         | 47,278,065 |    6.72 s |       70 MB |
+| DuckVEP rich joined Parquet (uncompressed)                                              | 47,278,065 |   12.01 s |      374 MB |
+| DuckVEP rich joined Parquet (Snappy)                                                    | 47,278,065 |   12.10 s |      136 MB |
+| DuckVEP compact Parquet (`preserve_insertion_order=true`, default Snappy)               | 47,278,065 |   14.44 s |       70 MB |
+| DuckVEP compact Parquet (`preserve_insertion_order=true`, ZSTD)                         | 47,278,065 |   14.50 s |       46 MB |
+| vep-rs 1.1.0 `--fork 4` plain TSV                                                       | 36,261,182 |   11.28 s |      3.9 GB |
+| vep-rs 1.1.0 `--fork 4` Parquet                                                         | 36,261,182 |   22.39 s |      133 MB |
+
 ## Capabilities and scope
 
 The HG002 timed run above exercises unphased single-variant consequence
