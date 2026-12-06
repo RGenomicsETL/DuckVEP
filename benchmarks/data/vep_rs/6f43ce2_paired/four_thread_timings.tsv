@@ -1,0 +1,11 @@
+tool	mode	threads	cpu_affinity	preserve_insertion_order	output_rows	wall_s	output_mb
+duckvep	in_db_compact_count	4	0-3	true	47278065	1.50	0
+duckvep	in_db_rich_count	4	0-3	true	47278065	3.50	0
+duckvep	compact_parquet_snappy_pto	4	0-3	false	47278065	6.67	70
+duckvep	compact_parquet_snappy_single	4	0-3	false	47278065	6.72	70
+duckvep	rich_joined_parquet_uncomp	4	0-3	true	47278065	12.01	374
+duckvep	rich_joined_parquet_snappy	4	0-3	true	47278065	12.10	136
+duckvep	compact_parquet_snappy_default	4	0-3	true	47278065	14.44	70
+duckvep	compact_parquet_zstd_default	4	0-3	true	47278065	14.50	46
+vep-rs	tab_tsv	4	0-3	na	36261182	11.28	3994
+vep-rs	parquet	4	0-3	na	36261182	22.39	133
