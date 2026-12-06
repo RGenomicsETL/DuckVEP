@@ -106,6 +106,40 @@ ggplot(stage_plot, aes(seconds, variant, color = output)) +
   theme(panel.grid.minor = element_blank(), plot.title = element_text(face = "bold"))
 ```
 
+## Memory control: per-contig slicing & file-backed DuckDB
+
+The `2.63 GiB` cold end-to-end RSS above comes from loading the entire GRCh38 Ensembl 116 database model into RAM at once (`1.3 GiB` across all chromosomes) plus materializing two whole-genome temp tables (`ev` and `alleles`, `~0.8 GiB`) and hash-join/Parquet buffers (`~0.5 GiB`). Because `duckvep_model_load()` accepts ordinary SQL queries, slicing the model into per-contig `.dvsnap` snapshots (`chr1`: 125 MB, `chr2`: 99 MB, `chr22`: 29 MB), streaming directly from `read_bcf(..., region := chrom)` on a file-backed DuckDB database (`SET memory_limit = '512MB'`), and calling `duckvep_model_drop()` between contigs cuts peak RSS **6×**—to **half of `vep-rs 1.1.0`**—while still emitting all 47.28M rows (including bgzipped VCF decoding):
+
+```{r per-contig-table, results='asis'}
+pc <- read.delim(file.path(data_dir, "per_contig_timings.tsv"), stringsAsFactors = FALSE)
+pc_tbl <- data.frame(
+  Mode = c(
+    "DuckVEP per-contig, in-DB compact count (incl. bgzip `read_bcf`)",
+    "DuckVEP per-contig, compact Parquet (incl. bgzip `read_bcf`)",
+    "DuckVEP per-contig, rich joined Parquet (incl. bgzip `read_bcf`)",
+    "DuckVEP whole-genome `:memory:`, rich joined Parquet (baseline)",
+    "vep-rs 1.1.0 (`avx2`), plain TSV"
+  ),
+  Rows = c(
+    n(pc$output_rows),
+    n(rows$duckvep_rows),
+    n(rows$veprs_rows)
+  ),
+  `Wall time` = c(
+    sprintf("%.2f s", pc$wall_s),
+    sprintf("%.2f s", med("duckvep", "wall_s")),
+    sprintf("%.2f s", med("vep-rs", "wall_s"))
+  ),
+  `Peak RSS` = c(
+    sprintf("**%.2f GiB**", pc$maxrss_kib / 1048576),
+    sprintf("%.2f GiB", med("duckvep", "maxrss_kib") / 1048576),
+    sprintf("%.2f GiB", med("vep-rs", "maxrss_kib") / 1048576)
+  ),
+  check.names = FALSE
+)
+knitr::kable(pc_tbl, align = c("l", "r", "r", "r"), format = "pipe")
+```
+
 ## Capabilities and scope
 
 The HG002 timed run above exercises unphased single-variant consequence classification on GTF transcripts. Outside that common denominator, DuckVEP and `vep-rs` take different architectural approaches: `vep-rs` is a standalone drop-in VEP CLI with a built-in plugin catalog over local files, whereas DuckVEP is an in-database SQL relation and R package (`Rduckvep`) with phased whole-coding haplotypes, direct VEP cache reading, DuckDB VFS remote I/O, and arbitrary SQL composition:
