@@ -1,7 +1,25 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-if ! command -v cmake >/dev/null 2>&1; then
+CMAKE_BIN="${CMAKE:-}"
+if [ -z "$CMAKE_BIN" ] || [ ! -x "$CMAKE_BIN" ]; then
+  CMAKE_BIN="$(command -v cmake 2>/dev/null || true)"
+fi
+if [ -z "$CMAKE_BIN" ]; then
+  for candidate in \
+    /Applications/CMake.app/Contents/bin/cmake \
+    /opt/R/arm64/bin/cmake \
+    /opt/R/x86_64/bin/cmake \
+    /opt/homebrew/bin/cmake \
+    /usr/local/bin/cmake
+  do
+    if [ -x "$candidate" ]; then
+      CMAKE_BIN="$candidate"
+      break
+    fi
+  done
+fi
+if [ -z "$CMAKE_BIN" ]; then
   echo 'Rduckvep requires CMake to compile its bundled extension' >&2
   exit 1
 fi
@@ -73,9 +91,9 @@ elif [ "$wasm" = yes ]; then
 else
   set --
 fi
-cmake -S "$build/source" -B "$build/build" -DEXTENSION_NAME=duckvep \
+"$CMAKE_BIN" -S "$build/source" -B "$build/build" -DEXTENSION_NAME=duckvep \
   -DCMAKE_BUILD_TYPE=Release "$@"
-cmake --build "$build/build" --parallel 2
+"$CMAKE_BIN" --build "$build/build" --parallel 2
 case "$(uname -s)" in
   Darwin) library="$build/build/libduckvep.dylib" ;;
   *) library="$build/build/libduckvep.so" ;;
