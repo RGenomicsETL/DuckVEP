@@ -8,7 +8,7 @@
 [![Extension CI](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/MainDistributionPipeline.yml/badge.svg)](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/MainDistributionPipeline.yml)
 [![Site](https://github.com/RGenomicsETL/DuckVEP/actions/workflows/pages.yml/badge.svg)](https://rgenomicsetl.github.io/DuckVEP/)
 
-**Variant effect prediction as a SQL relation inside DuckDB.** Load an Ensembl, RefSeq, or `--merged` transcript model once; consequence classification, HGVSc/HGVSp, phased whole-coding haplotypes, and LOFTEE become ordinary tables you join directly against VCFs, ClinVar, AlphaMissense, or population frequencies—with no intermediate files and no Perl plugin glue. Checked against executable Ensembl VEP 116.3.
+**Variant effect prediction as a SQL relation inside DuckDB.** Load an Ensembl, RefSeq, or `--merged` transcript model once; consequence classification, HGVSc/HGVSp, phased whole-coding haplotypes, and LOFTEE become ordinary tables you join directly against VCFs, ClinVar, AlphaMissense, or population frequencies, with no intermediate files and no Perl plugin glue. Checked against executable Ensembl VEP 116.3.
 
 [Install](#install) · [Capabilities](#capabilities) · [Benchmarks](#speed) · [Conformance](#conformance) · [Try it](#try-it) · [Functions](docs/functions.md) · [R package](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/)
 
@@ -16,7 +16,7 @@
 
 ### DuckDB 2.0+ (signed extension repository)
 
-Signed builds are served from the [RGenomicsETL extension repository](https://rgenomicsetl.github.io/duckdb-extensions/)—no `-unsigned` flag required:
+Signed builds are served from the [RGenomicsETL extension repository](https://rgenomicsetl.github.io/duckdb-extensions/) with no `-unsigned` flag required:
 
 ``` sql
 SET allow_extension_repositories = 'allowed';
@@ -42,16 +42,16 @@ DuckVEP targets DuckDB’s stable C API `v1.5.6` (loads on DuckDB `1.5.6` and `2
 
 ## Capabilities
 
-| Capability                                                            | DuckVEP 2.0.0                                                                                                                       | vep-rs 1.1.0                                                                                      | Ensembl VEP 116 (Perl)                                |
-|-----------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------|
-| HG002 VEP 116 adjudication (34,148,222 shared tuples)                 | **1,628 / 1,630**                                                                                                                   | 2 / 1,630                                                                                         | Oracle                                                |
-| Phased whole-coding haplotypes + compound HGVS + `ejc50` NMD          | **Yes** (`duckvep_haplotypes`, `duckvep_coding_calls`)                                                                              | No (`haplo` not carried)                                                                          | Separate `haplo` tool; no `ejc50` NMD                 |
-| Independent-event HGVSc & HGVSp                                       | **Yes** (358,074 / 358,074 exact)                                                                                                   | Yes                                                                                               | Yes                                                   |
-| RefSeq + RNA-edited transcripts + `--merged` caches                   | **Direct** (`duckvep_vep_cache_transcripts`, no conversion)                                                                         | Converted Ensembl cache                                                                           | Yes                                                   |
-| Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`) | **Yes** (+ breakend fusion SQL & structural HGVS)                                                                                   | Yes                                                                                               | Yes                                                   |
-| Regulatory & motif features                                           | **Yes**                                                                                                                             | Yes (`--regulatory` / GFF)                                                                        | Yes                                                   |
-| Plugins & LOFTEE                                                      | **SQL composition** (`duckvep_lof_sql` + arbitrary SQL joins)                                                                       | Built-in catalog (31+ plugins incl. LoFTEE) + C-ABI                                               | Perl plugins (87 in catalog)                          |
-| Execution model, remote I/O & output schemas                          | **In-DB SQL + R (`Rduckvep`)**; DuckDB VFS (`s3://`, `hf://`, `https://`, secrets); arbitrary Parquet/table schemas; mmap snapshots | Standalone CLI; local files only (refuses URLs & `--database`); fixed-schema Parquet/TSV/VCF/JSON | Standalone Perl CLI; local or tabix URLs / Ensembl DB |
+| Capability                                                            | DuckVEP 2.0.0                                                                                                                                            | vep-rs 1.1.0                                                                                      | Ensembl VEP 116 (Perl)                                |
+|-----------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|-------------------------------------------------------|
+| HG002 VEP 116 adjudication (34,148,222 shared tuples)                 | **1,628 / 1,630**                                                                                                                                        | 2 / 1,630                                                                                         | Oracle                                                |
+| Phased whole-coding haplotypes + compound HGVS + `ejc50` NMD          | **Yes** (`duckvep_haplotypes`, `duckvep_coding_calls`)                                                                                                   | No (`haplo` not carried)                                                                          | Separate `haplo` tool; no `ejc50` NMD                 |
+| Independent-event HGVSc & HGVSp                                       | **Yes** (358,074 / 358,074 exact)                                                                                                                        | Yes                                                                                               | Yes                                                   |
+| RefSeq + RNA-edited transcripts + `--merged` caches                   | **Direct** (`duckvep_vep_cache_transcripts`, no conversion)                                                                                              | Converted Ensembl cache                                                                           | Yes                                                   |
+| Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`) | **Yes** (+ breakend fusion SQL & structural HGVS)                                                                                                        | Yes                                                                                               | Yes                                                   |
+| Regulatory & motif features                                           | **Yes**                                                                                                                                                  | Yes (`--regulatory` / GFF)                                                                        | Yes                                                   |
+| Plugins & LOFTEE                                                      | **SQL composition** (`duckvep_lof_sql` + arbitrary SQL joins)                                                                                            | Built-in catalog (31+ plugins incl. LoFTEE) + C-ABI                                               | Perl plugins (87 in catalog)                          |
+| Execution model, browser/Wasm, remote I/O & output schemas            | **In-DB SQL + R (`Rduckvep`) + DuckDB-Wasm / webR**; DuckDB VFS (`s3://`, `hf://`, `https://`, secrets); arbitrary Parquet/table schemas; mmap snapshots | Standalone CLI; local files only (refuses URLs & `--database`); fixed-schema Parquet/TSV/VCF/JSON | Standalone Perl CLI; local or tabix URLs / Ensembl DB |
 
 ## Speed
 
@@ -87,12 +87,12 @@ Full reports: [vep-rs benchmark & capability matrix](benchmarks/benchmark_duckve
 
 ## SQL composition: replacing plugins with the DuckDB ecosystem
 
-Instead of re-implementing 80+ file-specific plugins, DuckVEP composes directly with DuckDB’s query planner and community extensions—running whole-genome DeepVariant HG002 + ClinVar + ClinvArbitration + AlphaMissense + gene constraint + Ensembl regulation (**88.4M** rich+HGVS Parquet rows) in **28.8 s** with zero glue code:
+Instead of re-implementing 80+ file-specific plugins, DuckVEP composes directly with DuckDB’s query planner and community extensions, running whole-genome DeepVariant HG002 + ClinVar + ClinvArbitration + AlphaMissense + gene constraint + Ensembl regulation (**88.4M** rich+HGVS Parquet rows) in **28.8 s** with zero glue code:
 
 | Annotation layer                                                                 | Traditional VEP / CLI plugins                          | DuckVEP + DuckDB SQL ecosystem                                                                                                                             |
 |----------------------------------------------------------------------------------|--------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | **Exact allele lookups** (ClinVar, AlphaMissense, gnomAD, CADD, SpliceAI, REVEL) | Separate per-plugin parsers & local `.vpd`/tabix files | Hash join on `(chrom, pos, ref, alt)` or 64-bit **VariantKey** over Parquet / `read_bcf` / `read_tabix` (`0.18–0.52 s` on 7.38M WGS alleles)               |
-| **Interval & regulatory overlaps** (Ensembl regulation, BED, GFF, repeats)       | Custom interval code or `--regulatory`                 | **Packed RegionKey IEJoin** (`0.77 s` on 7.38M alleles × 1.38M features—**109× faster** than naive chromosome-hash join)                                   |
+| **Interval & regulatory overlaps** (Ensembl regulation, BED, GFF, repeats)       | Custom interval code or `--regulatory`                 | **Packed RegionKey IEJoin** (`0.77 s` on 7.38M alleles × 1.38M features, **109× faster** than naive chromosome-hash join)                                  |
 | **Conservation scores** (phyloP, phastCons, GERP)                                | Local bigWig plugin                                    | **[DuckHTS](https://github.com/RGenomicsETL/duckhts)** bigWig / tabix readers joined in SQL (local or remote via DuckDB VFS)                               |
 | **Loss-of-function (LOFTEE)**                                                    | Perl `LoF.pm` / built-in plugin                        | Native SQL [`duckvep_lof_sql`](docs/functions.md#duckvep_lof_sql) + DuckHTS `read_fasta`                                                                   |
 | **Gene / transcript scores** (LOEUF, pLI, G2P, DosageSensitivity)                | Per-plugin TSV loaders                                 | Plain `LEFT JOIN` on `gene_stable_id` / `transcript_stable_id`                                                                                             |
@@ -230,7 +230,7 @@ FROM hbb WHERE pos = 5227002 ORDER BY length(ref), alt;
 #> └─────────┴─────────┴─────────┴────────────────────┴─────────────────┴──────────────────┘
 ```
 
-Join directly to ClinVar clinical significance—and inspect explicit status/reason rows where nothing is silently dropped:
+Join directly to ClinVar clinical significance, and inspect explicit status/reason rows where nothing is silently dropped:
 
 ``` sql
 SELECT c.INFO_CLNSIG[1] AS clinvar_significance, h.impact, count(*) AS alleles
@@ -272,7 +272,7 @@ GROUP BY ALL ORDER BY alleles DESC;
 
 ### 2. Composition and plugins: native LOFTEE in SQL
 
-Plugins become plain SQL composition over the same DuckDB session—here [`duckvep_lof_sql`](docs/functions.md#duckvep_lof_sql) + DuckHTS `read_fasta` classify ClinVar `HBB` loss-of-function variants (`HC` / `LC`):
+Plugins become plain SQL composition over the same DuckDB session: here [`duckvep_lof_sql`](docs/functions.md#duckvep_lof_sql) + DuckHTS `read_fasta` classify ClinVar `HBB` loss-of-function variants (`HC` / `LC`):
 
 ``` sql
 CREATE TABLE hbb_proj AS
@@ -430,7 +430,7 @@ COPY (
 
 ## Engineering discipline & errata
 
-Every semantic claim is bound to a clean Git commit, locked oracle receipt, and executable verification gate—never hand-waved:
+Every semantic claim is bound to a clean Git commit, locked oracle receipt, and executable verification gate:
 
 | Gate                                 | Scope & method                                                                                                                                                                             | Latest result                                            |
 |--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------|

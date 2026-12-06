@@ -108,7 +108,7 @@ ggplot(stage_plot, aes(seconds, variant, color = output)) +
 
 ## Memory control: per-contig slicing & file-backed DuckDB
 
-The `2.63 GiB` cold end-to-end RSS above comes from loading the entire GRCh38 Ensembl 116 database model into RAM at once (`1.3 GiB` across all chromosomes) plus materializing two whole-genome temp tables (`ev` and `alleles`, `~0.8 GiB`) and hash-join/Parquet buffers (`~0.5 GiB`). Because `duckvep_model_load()` accepts ordinary SQL queries, slicing the model into per-contig `.dvsnap` snapshots (`chr1`: 125 MB, `chr2`: 99 MB, `chr22`: 29 MB), streaming directly from `read_bcf(..., region := chrom)` on a file-backed DuckDB database (`SET memory_limit = '512MB'`), and calling `duckvep_model_drop()` between contigs cuts peak RSS **6×**—to **half of `vep-rs 1.1.0`**—while still emitting all 47.28M rows (including bgzipped VCF decoding):
+The `2.63 GiB` cold end-to-end RSS above comes from loading the entire GRCh38 Ensembl 116 database model into RAM at once (`1.3 GiB` across all chromosomes) plus materializing two whole-genome temp tables (`ev` and `alleles`, `~0.8 GiB`) and hash-join/Parquet buffers (`~0.5 GiB`). Because `duckvep_model_load()` accepts ordinary SQL queries, slicing the model into per-contig `.dvsnap` snapshots (`chr1`: 125 MB, `chr2`: 99 MB, `chr22`: 29 MB), streaming directly from `read_bcf(..., region := chrom)` on a file-backed DuckDB database (`SET memory_limit = '512MB'`), and calling `duckvep_model_drop()` between contigs cuts peak RSS **6×** (to **half of `vep-rs 1.1.0`**) while still emitting all 47.28M rows (including bgzipped VCF decoding):
 
 ```{r per-contig-table, results='asis'}
 pc <- read.delim(file.path(data_dir, "per_contig_timings.tsv"), stringsAsFactors = FALSE)
@@ -182,7 +182,7 @@ The HG002 timed run above exercises unphased single-variant consequence classifi
 | Structural variants & breakends (`DEL`/`DUP`/`INV`/`CNV`/`INS`/`BND`) | **Yes** (typed VCF/DuckHTS builders, breakend fusion SQL & structural HGVS) | Yes | Yes |
 | Regulatory & motif features | **Yes** | Yes (`--regulatory` / GFF) | Yes |
 | Plugins & LOFTEE | **SQL composition** (`duckvep_lof_sql` + arbitrary SQL joins to ClinVar, AlphaMissense, gnomAD, CADD, SpliceAI, etc.) | Built-in catalog (31+ plugins incl. LoFTEE) + C-ABI | Perl plugins (87 in catalog) |
-| Execution model, remote I/O & output schemas | **In-DB SQL + R (`Rduckvep`)**; DuckDB VFS (`httpfs`, `s3://`, `hf://`, `https://`, secrets); arbitrary Parquet/table schemas; mmap snapshots | Standalone CLI; local files only (refuses URLs & `--database`); fixed-schema Parquet/TSV/VCF/JSON | Standalone Perl CLI; local or tabix URLs / Ensembl DB |
+| Execution model, browser/Wasm, remote I/O & output schemas | **In-DB SQL + R (`Rduckvep`) + DuckDB-Wasm / webR**; DuckDB VFS (`httpfs`, `s3://`, `hf://`, `https://`, secrets); arbitrary Parquet/table schemas; mmap snapshots | Standalone CLI; local files only (refuses URLs & `--database`); fixed-schema Parquet/TSV/VCF/JSON | Standalone Perl CLI; local or tabix URLs / Ensembl DB |
 
 ## Agreement
 
