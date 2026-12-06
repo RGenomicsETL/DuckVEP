@@ -2,7 +2,7 @@
 
 ## Signed extension repository (DuckDB 2.0+)
 
-Prebuilt, signed binaries are published through the [`RGenomicsETL/duckdb-extensions`](https://rgenomicsetl.github.io/duckdb-extensions/) repository — no `-unsigned` flag required:
+Prebuilt, signed binaries are published through the [`RGenomicsETL/duckdb-extensions`](https://rgenomicsetl.github.io/duckdb-extensions/) repository with no `-unsigned` flag required:
 
 ```sql
 SET allow_extension_repositories = 'allowed';
