@@ -27,6 +27,9 @@ pkgdown::build_site(pkg = package_dir, new_process = FALSE, install = FALSE,
 landing_css <- normalizePath("scripts/site/landing.css", winslash = "/", mustWork = TRUE)
 dir.create(file.path(site_root, "assets"))
 stopifnot(file.copy(landing_css, file.path(site_root, "assets", "landing.css")))
+demo_html <- normalizePath("scripts/site/demo/index.html", winslash = "/", mustWork = TRUE)
+dir.create(file.path(site_root, "demo"))
+stopifnot(file.copy(demo_html, file.path(site_root, "demo", "index.html")))
 landing_header <- normalizePath("scripts/site/landing-header.html", winslash = "/", mustWork = TRUE)
 docs_header <- normalizePath("scripts/site/docs-header.html", winslash = "/", mustWork = TRUE)
 

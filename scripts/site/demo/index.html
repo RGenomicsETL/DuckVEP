@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DuckVEP Wasm Demo</title>
+  <link rel="stylesheet" href="../assets/landing.css">
+  <style>
+    body {
+      margin: 0 auto;
+      padding: 0 1.25rem 3rem;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .demo-hero {
+      margin: 1.5rem 0 1.25rem;
+    }
+    .demo-hero h1 {
+      font-size: clamp(1.7rem, 3.5vw, 2.3rem);
+      margin: 0 0 0.4rem;
+      letter-spacing: -0.02em;
+    }
+    .demo-hero p {
+      color: var(--site-muted);
+      margin: 0;
+      max-width: 52rem;
+    }
+    .status-bar {
+      align-items: center;
+      background: var(--site-surface);
+      border: 1px solid var(--site-line);
+      border-radius: 0.45rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem 1.25rem;
+      justify-content: space-between;
+      margin: 1rem 0;
+      padding: 0.65rem 1rem;
+      font-size: 0.9rem;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-weight: 600;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #d97706;
+    }
+    .dot.ready { background: #15803d; }
+    .dot.err { background: #b91c1c; }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 0.75rem 0;
+    }
+    button {
+      background: #ffffff;
+      border: 1px solid var(--site-line);
+      border-radius: 0.4rem;
+      color: var(--site-ink);
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.88rem;
+      padding: 0.45rem 0.85rem;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover:not(:disabled) {
+      background: var(--site-surface);
+      border-color: var(--site-blue);
+    }
+    button.primary {
+      background: var(--site-blue);
+      border-color: var(--site-blue);
+      color: #ffffff;
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--site-blue-dark);
+      border-color: var(--site-blue-dark);
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+    textarea#sql {
+      background: #fbfcfe;
+      border: 1px solid var(--site-line);
+      border-radius: 0.45rem;
+      box-sizing: border-box;
+      color: var(--site-ink);
+      font-family: "DejaVu Sans Mono", "Droid Sans Mono", Consolas, monospace;
+      font-size: 0.86rem;
+      line-height: 1.45;
+      min-height: 230px;
+      padding: 0.85rem 1rem;
+      resize: vertical;
+      width: 100%;
+    }
+    .actions {
+      align-items: center;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin: 0.7rem 0 1.25rem;
+    }
+    .meta {
+      color: var(--site-muted);
+      font-size: 0.86rem;
+      margin-left: auto;
+    }
+    .output-box {
+      border: 1px solid var(--site-line);
+      border-radius: 0.45rem;
+      overflow-x: auto;
+      background: #ffffff;
+    }
+    .output-box table {
+      margin: 0;
+      width: 100%;
+      display: table;
+    }
+    .output-empty {
+      color: var(--site-muted);
+      font-size: 0.9rem;
+      padding: 1rem;
+    }
+    .error-box {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-radius: 0.45rem;
+      color: #991b1b;
+      font-family: "DejaVu Sans Mono", Consolas, monospace;
+      font-size: 0.85rem;
+      padding: 0.85rem 1rem;
+      white-space: pre-wrap;
+    }
+    .badge {
+      border-radius: 0.25rem;
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 0.1rem 0.4rem;
+    }
+    .badge-HIGH { background: #fee2e2; color: #991b1b; }
+    .badge-MODERATE { background: #fef3c7; color: #92400e; }
+    .badge-LOW { background: #dcfce7; color: #166534; }
+    .badge-MODIFIER { background: #e2e8f0; color: #334155; }
+  </style>
+</head>
+<body>
+  <nav class="site-nav" aria-label="Project">
+    <p>
+      <a class="project-home" href="../">DuckVEP</a>
+      <a href="../#sec:install">Install</a>
+      <a href="../docs/functions.html">Functions</a>
+      <a href="../docs/vep_rs.html">Benchmarks</a>
+      <a href="../docs/conformance.html">Conformance</a>
+      <a href="../docs/">Docs</a>
+      <a href="../Rduckvep/">R package</a>
+      <a href="./" aria-current="page"><strong>Wasm Demo</strong></a>
+      <a href="https://github.com/RGenomicsETL/DuckVEP">GitHub <span aria-hidden="true">&#8599;</span></a>
+    </p>
+  </nav>
+
+  <section class="demo-hero">
+    <h1>DuckVEP in the Browser (DuckDB-Wasm)</h1>
+    <p>
+      Runs the full DuckVEP C11 consequence and HGVS engine directly in your browser tab via
+      <code>@duckdb/duckdb-wasm</code> and the published WebAssembly extension from
+      <a href="https://rgenomicsetl.github.io/duckdb-extensions/">RGenomicsETL/duckdb-extensions</a>.
+      Zero server round-trips: every query executes locally on your machine.
+    </p>
+  </section>
+
+  <div class="status-bar">
+    <span class="status-pill"><span id="dot" class="dot"></span><span id="status">Booting DuckDB-Wasm and loading duckvep.wasm...</span></span>
+    <span id="env-info" style="color: var(--site-muted);"></span>
+  </div>
+
+  <div class="presets" role="group" aria-label="Preset SQL queries">
+    <button type="button" data-preset="hbb" disabled>1. Coding SNV, MNV, Frameshift &amp; HGVS</button>
+    <button type="button" data-preset="haplo" disabled>2. Phased Whole-Coding Haplotype</button>
+    <button type="button" data-preset="geom" disabled>3. Allele Geometry &amp; Normalization</button>
+    <button type="button" data-preset="funcs" disabled>4. List All DuckVEP SQL Functions</button>
+  </div>
+
+  <textarea id="sql" spellcheck="false" aria-label="SQL query editor"></textarea>
+
+  <div class="actions">
+    <button type="button" id="run" class="primary" disabled>Run SQL (Ctrl+Enter)</button>
+    <span id="timing" class="meta"></span>
+  </div>
+
+  <div id="output" class="output-box"><div class="output-empty">Initializing DuckDB-Wasm...</div></div>
+
+  <script type="module">
+    import * as duckdb from "https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.33.1-dev57.0/+esm";
+
+    const EXT_BASE = "https://rgenomicsetl.github.io/duckdb-extensions/dev/v2.0.0";
+    const statusEl = document.getElementById("status");
+    const dotEl = document.getElementById("dot");
+    const envEl = document.getElementById("env-info");
+    const sqlEl = document.getElementById("sql");
+    const runBtn = document.getElementById("run");
+    const timingEl = document.getElementById("timing");
+    const outputEl = document.getElementById("output");
+    const presetBtns = Array.from(document.querySelectorAll("[data-preset]"));
+
+    const PRESETS = {
+      hbb: `-- Load a coding transcript model directly in the browser and annotate with HGVSc + HGVSp
+CREATE OR REPLACE TABLE demo_regions AS
+  SELECT 0::UINTEGER AS seq_region, 1000::UBIGINT AS sequence_length, '11' AS seq_region_name;
+
+CREATE OR REPLACE TABLE demo_tx AS
+  SELECT 0::UINTEGER AS transcript_index, 0::UINTEGER AS seq_region,
+         100::UBIGINT AS transcript_start, 132::UBIGINT AS transcript_end,
+         1::TINYINT AS strand, 0::UINTEGER AS gene_index,
+         0::UINTEGER AS transcript_flags,
+         100::UBIGINT AS cds_start, 132::UBIGINT AS cds_end,
+         'ATGGTGCATCTGACTCCTGAGGAGAAGTCTTAA' AS cds_sequence,
+         1::UTINYINT AS codon_table,
+         '' AS pre_cds_sequence, 'GGGCCC' AS post_cds_sequence;
+
+CREATE OR REPLACE TABLE demo_exons AS
+  SELECT 0::UINTEGER AS transcript_index, 100::UBIGINT AS exon_start, 132::UBIGINT AS exon_end,
+         1::UINTEGER AS exon_cdna_start, 33::UINTEGER AS exon_cdna_end,
+         0::TINYINT AS phase, 0::TINYINT AS end_phase;
+
+SELECT duckvep_model_load('wasm_demo',
+  'SELECT * FROM demo_regions',
+  'SELECT * FROM demo_tx',
+  'SELECT * FROM demo_exons',
+  transcript_coverage_complete := TRUE);
+
+CREATE OR REPLACE TABLE demo_events AS
+  SELECT * FROM (VALUES
+    (0::UBIGINT, 0::UINTEGER, 119::UBIGINT, 'A', 'T', NULL::UBIGINT, NULL::VARCHAR, NULL::VARCHAR, NULL::UINTEGER, NULL::UBIGINT),
+    (1::UBIGINT, 0::UINTEGER, 119::UBIGINT, 'A', 'C', NULL::UBIGINT, NULL::VARCHAR, NULL::VARCHAR, NULL::UINTEGER, NULL::UBIGINT),
+    (2::UBIGINT, 0::UINTEGER, 118::UBIGINT, 'GA', 'AT', NULL::UBIGINT, NULL::VARCHAR, NULL::VARCHAR, NULL::UINTEGER, NULL::UBIGINT),
+    (3::UBIGINT, 0::UINTEGER, 118::UBIGINT, 'GA', 'G', NULL::UBIGINT, NULL::VARCHAR, NULL::VARCHAR, NULL::UINTEGER, NULL::UBIGINT),
+    (4::UBIGINT, 0::UINTEGER, 130::UBIGINT, 'TA', 'T', NULL::UBIGINT, NULL::VARCHAR, NULL::VARCHAR, NULL::UINTEGER, NULL::UBIGINT)
+  ) t(event_index, seq_region, "position", reference, alternate, end_position, structural_type, copy_change, mate_seq_region, mate_position);
+
+SELECT e."position" AS pos, e.reference AS ref, e.alternate AS alt,
+       a.consequence, a.impact, a.transcript_hgvs, a.protein_hgvs
+FROM query(duckvep_annotate_sql('demo_events', 'wasm_demo', struct_pack(rich := true, hgvs := true))) a
+JOIN demo_events e USING (event_index)
+ORDER BY e.event_index;`,
+
+      haplo: `-- Phased whole-coding haplotype: two cis SNVs in the same codon (GAG -> ATG = Glu7Met)
+CREATE OR REPLACE TABLE demo_calls AS
+  SELECT * FROM (VALUES
+    (0::UBIGINT, 0::UINTEGER, 118::UBIGINT, 'G', 'A', 'sample1', 0::UTINYINT, 1::UBIGINT),
+    (1::UBIGINT, 0::UINTEGER, 119::UBIGINT, 'A', 'T', 'sample1', 0::UTINYINT, 1::UBIGINT)
+  ) t(event_index, seq_region, "position", reference, alternate, sample_id, haplotype_index, phase_set);
+
+SELECT sample_id, haplotype_index, prediction_status, prediction_reason,
+       haplotype_consequences, haplotype_impact,
+       reference_protein, predicted_protein, compound_hgvsp
+FROM duckvep_haplotypes('SELECT * FROM demo_calls', 'wasm_demo');`,
+
+      geom: `-- Inspect DuckVEP allele normalization and interbase geometry
+SELECT pos, ref, alt,
+       duckvep_allele_geometry(pos, ref, alt) AS geometry
+FROM (VALUES
+  (100::UBIGINT, 'A', 'ATG'),
+  (100::UBIGINT, 'ATCG', 'AG'),
+  (100::UBIGINT, 'G', 'C')
+) v(pos, ref, alt);`,
+
+      funcs: `-- List every DuckVEP SQL function registered in this DuckDB-Wasm session
+SELECT function_name, function_type, return_type
+FROM duckdb_functions()
+WHERE function_name LIKE 'duckvep%'
+ORDER BY function_type, function_name;`
+    };
+
+    let conn = null;
+
+    function setStatus(text, state = "loading") {
+      statusEl.textContent = text;
+      dotEl.className = "dot" + (state === "ready" ? " ready" : state === "err" ? " err" : "");
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;");
+    }
+
+    function formatCell(col, val) {
+      if (val === null || val === undefined) return '<span style="color:#94a3b8">NULL</span>';
+      const str = typeof val === "object" ? JSON.stringify(val, (_, v) => typeof v === "bigint" ? v.toString() : v) : String(val);
+      if ((col === "impact" || col === "haplotype_impact") && ["HIGH", "MODERATE", "LOW", "MODIFIER"].includes(str)) {
+        return `<span class="badge badge-${str}">${str}</span>`;
+      }
+      return escapeHtml(str);
+    }
+
+    function renderTable(result) {
+      const cols = result.schema.fields.map(f => f.name);
+      const rows = result.toArray();
+      if (!rows.length) {
+        outputEl.innerHTML = '<div class="output-empty">Query succeeded (0 rows returned).</div>';
+        return 0;
+      }
+      const head = cols.map(c => `<th>${escapeHtml(c)}</th>`).join("");
+      const body = rows.map(row => {
+        const obj = row.toJSON();
+        return "<tr>" + cols.map(c => `<td>${formatCell(c, obj[c])}</td>`).join("") + "</tr>";
+      }).join("");
+      outputEl.innerHTML = `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+      return rows.length;
+    }
+
+    async function runQuery() {
+      if (!conn) return;
+      const sql = sqlEl.value.trim();
+      if (!sql) return;
+      runBtn.disabled = true;
+      timingEl.textContent = "Running...";
+      const t0 = performance.now();
+      try {
+        const res = await conn.query(sql);
+        const ms = (performance.now() - t0).toFixed(1);
+        const n = renderTable(res);
+        timingEl.textContent = `${n} row${n === 1 ? "" : "s"} in ${ms} ms`;
+      } catch (err) {
+        outputEl.innerHTML = `<div class="error-box">${escapeHtml(err.message || err)}</div>`;
+        timingEl.textContent = "Query failed";
+      } finally {
+        runBtn.disabled = false;
+      }
+    }
+
+    async function boot() {
+      try {
+        const bundles = duckdb.getJsDelivrBundles();
+        const bundle = await duckdb.selectBundle(bundles);
+        const workerUrl = URL.createObjectURL(
+          new Blob([`importScripts("${bundle.mainWorker}");`], { type: "text/javascript" })
+        );
+        const worker = new Worker(workerUrl);
+        const logger = new duckdb.ConsoleLogger(duckdb.LogLevel.WARNING);
+        const db = new duckdb.AsyncDuckDB(logger, worker);
+        await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+        URL.revokeObjectURL(workerUrl);
+        await db.open({ allowUnsignedExtensions: true });
+        conn = await db.connect();
+
+        const verRes = await conn.query("SELECT library_version FROM pragma_version()");
+        const platRes = await conn.query("PRAGMA platform");
+        const version = String(verRes.toArray()[0].library_version);
+        const platform = String(platRes.toArray()[0].platform);
+        const extUrl = `${EXT_BASE}/${platform}/duckvep.duckdb_extension.wasm`;
+
+        setStatus(`Loading ${platform}/duckvep.duckdb_extension.wasm...`);
+        await conn.query(`LOAD '${extUrl}'`);
+
+        setStatus("Ready (DuckVEP loaded in browser)", "ready");
+        envEl.textContent = `DuckDB ${version} (${platform})`;
+        runBtn.disabled = false;
+        presetBtns.forEach(b => { b.disabled = false; });
+
+        sqlEl.value = PRESETS.hbb;
+        await runQuery();
+      } catch (err) {
+        setStatus("Failed to load DuckDB-Wasm / DuckVEP", "err");
+        outputEl.innerHTML = `<div class="error-box">${escapeHtml(err.message || err)}</div>`;
+      }
+    }
+
+    runBtn.addEventListener("click", runQuery);
+    sqlEl.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        runQuery();
+      }
+    });
+    presetBtns.forEach(btn => {
+      btn.addEventListener("click", async () => {
+        sqlEl.value = PRESETS[btn.dataset.preset];
+        await runQuery();
+      });
+    });
+
+    boot();
+  </script>
+</body>
+</html>
