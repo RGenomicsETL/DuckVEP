@@ -1,0 +1,89 @@
+# name: test/sql/duckvep_copy_csq.test
+# description: Test COPY ... (FORMAT csq) native VCF and BGZF export
+# group: [duckvep]
+
+require duckvep
+
+# 1. Minimal 5-column sites export to uncompressed VCF
+statement ok
+COPY (
+  SELECT * FROM (VALUES
+    ('11', 5227002::BIGINT, 'T', 'A', 'missense_variant|MODERATE|c.20A>T|p.Glu7Val'),
+    ('11', 5227002::BIGINT, 'TC', 'T', 'frameshift_variant|HIGH|c.19del|p.Glu7ArgfsTer13')
+  ) t(chrom, pos, ref, alt, csq)
+) TO '__TEST_DIR__/minimal.vcf' (FORMAT csq, CSQ_FORMAT 'Consequence|IMPACT|HGVSc|HGVSp');
+
+query I
+SELECT content LIKE '##fileformat=VCFv4.2%'
+   AND content LIKE '%##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence annotations from DuckVEP. Format: Consequence|IMPACT|HGVSc|HGVSp">%'
+   AND content LIKE '%11	5227002	.	T	A	.	.	CSQ=missense_variant|MODERATE|c.20A>T|p.Glu7Val%'
+   AND content LIKE '%11	5227002	.	TC	T	.	.	CSQ=frameshift_variant|HIGH|c.19del|p.Glu7ArgfsTer13%'
+FROM read_text('__TEST_DIR__/minimal.vcf');
+----
+true
+
+# 2. Full 9-column VCF+INFO export to BGZF .vcf.gz with custom CSQ_TAG and HEADER_VCF
+statement ok
+COPY (
+  SELECT * FROM (VALUES
+    ('11', 5227002::BIGINT, 'rs334', 'T', 'A', 99.5::DOUBLE, 'PASS', 'CLNSIG=Pathogenic', 'missense_variant|MODERATE|c.20A>T|p.Glu7Val'),
+    ('11', 5227003::BIGINT, NULL::VARCHAR, 'G', 'C', NULL::DOUBLE, 'PASS', NULL::VARCHAR, 'synonymous_variant|LOW|c.19G>C|p.Glu7=')
+  ) t(chrom, pos, id, ref, alt, qual, filter, info, csq)
+) TO '__TEST_DIR__/annotated.vcf.gz' (
+  FORMAT csq,
+  HEADER_VCF '__TEST_DIR__/minimal.vcf',
+  CSQ_TAG 'BCSQ',
+  CSQ_FORMAT 'Consequence|IMPACT|HGVSc|HGVSp',
+  COMPRESSION 'bgzf'
+);
+
+# Verify native BGZF magic bytes (1f 8b 08 04 ... 'B' 'C') and decompressed contents via DuckDB read_csv
+query I
+SELECT octet_length(content) > 40
+   AND hex(content[1:4]) = '1F8B0804'
+FROM read_blob('__TEST_DIR__/annotated.vcf.gz');
+----
+true
+
+query T
+SELECT column0 FROM read_csv('__TEST_DIR__/annotated.vcf.gz',
+  delim='\x01', header=false, quote='', escape='', auto_detect=false,
+  columns={'column0': 'VARCHAR'})
+WHERE column0 LIKE '##INFO=<ID=BCSQ%' OR NOT starts_with(column0, '#')
+ORDER BY column0;
+----
+##INFO=<ID=BCSQ,Number=.,Type=String,Description="Consequence annotations from DuckVEP. Format: Consequence|IMPACT|HGVSc|HGVSp">
+11	5227002	rs334	T	A	99.5	PASS	CLNSIG=Pathogenic;BCSQ=missense_variant|MODERATE|c.20A>T|p.Glu7Val
+11	5227003	.	G	C	.	PASS	BCSQ=synonymous_variant|LOW|c.19G>C|p.Glu7=
+
+# 3. Reject wrong column count and unknown options
+statement error
+COPY (SELECT '11', 100::BIGINT, 'A') TO '__TEST_DIR__/bad.vcf' (FORMAT csq);
+----
+COPY FORMAT csq requires 5 columns
+
+statement error
+COPY (SELECT '11', 100::BIGINT, 'A', 'G', 'missense') TO '__TEST_DIR__/bad2.vcf' (FORMAT csq, BOGUS_OPT '1');
+----
+unknown option
+
+# 4. 8-column projection without INFO column
+statement ok
+COPY (
+  SELECT '11', 5227002::BIGINT, 'rs334', 'T', 'A', 99.0::DOUBLE, 'PASS', 'missense_variant|MODERATE'
+) TO '__TEST_DIR__/eight_col.vcf' (FORMAT csq);
+
+query I
+SELECT content LIKE '%11	5227002	rs334	T	A	99	PASS	CSQ=missense_variant|MODERATE%'
+FROM read_text('__TEST_DIR__/eight_col.vcf');
+----
+true
+
+# 5. Respect enable_external_access = false
+statement ok
+SET enable_external_access = false;
+
+statement error
+COPY (SELECT '11', 100::BIGINT, 'A', 'G', 'missense') TO '__TEST_DIR__/blocked.vcf' (FORMAT csq);
+----
+Permission Error

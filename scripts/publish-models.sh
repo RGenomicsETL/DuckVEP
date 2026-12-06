@@ -55,7 +55,7 @@ SELECT loaded FROM duckvep_model_load('$1',
 SQL
 }
 snapshot() { # source regulation circular cdna rna_authority rna_edits output
-    "$duckdb_bin" -unsigned :memory: -bail -c "LOAD $(sql_text "$ext"); ATTACH $(sql_text "$1") AS src (READ_ONLY);
+    "$duckdb_bin" -unsigned :memory: -bail -c "LOAD $(sql_text "$ext"); SELECT duckvep_native_budget_set(8589934592); ATTACH $(sql_text "$1") AS src (READ_ONLY);
 $(load_sql m "$2" "$3" "$4" "$5" "$6") SELECT duckvep_model_save('m', $(sql_text "$7"));" > /dev/null
 }
 

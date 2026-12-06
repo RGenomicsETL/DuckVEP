@@ -104,6 +104,20 @@ Instead of re-implementing 80+ file-specific plugins, DuckVEP composes directly 
 <figcaption aria-hidden="true">Packed RegionKey IEJoin vs cgranges vs chromosome-hash interval join</figcaption>
 </figure>
 
+### VEP / `vep-rs` CLI flags as plain SQL
+
+| VEP / `vep-rs` CLI flag                                  | Equivalent in DuckVEP SQL                                                                                                                                                                               |
+|----------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `--mane`, `--mane_select`, `--mane_plus_clinical`        | Columns already on `model_transcripts`: `t.mane_select_refseq`, `t.mane_plus_clinical_refseq` (plus `mane_grch37_mapping.parquet` on GRCh37)                                                            |
+| `--canonical`                                            | Flag bit on `model_transcripts` (`(t.transcript_flags & 1) != 0`), or `is_canonical` in `duckvep_vep_cache_transcripts`                                                                                 |
+| `--symbol`, `--biotype`, `--protein`, `--numbers`        | `model_transcripts` IDs, biotypes, and versions; `rich := true` adds `exon_number`, `intron_number`, `cdna_position`, `cds_position`, `protein_position`, `amino_acids`, `codons`, `distance`, `impact` |
+| `--hgvs`, `--hgvsg`, `--distance N`                      | `struct_pack(rich := true, hgvs := true, distance := 5000)` in `duckvep_annotate_sql`                                                                                                                   |
+| `--pick`, `--pick_allele`, `--per_gene`, `--most_severe` | `QUALIFY row_number() OVER (PARTITION BY event_index ORDER BY (t.mane_select_refseq IS NOT NULL) DESC, (t.transcript_flags & 1) DESC, a.rank) = 1`                                                      |
+| `filter_vep`                                             | Standard SQL `WHERE` clause (for example `WHERE a.impact IN ('HIGH', 'MODERATE') AND t.mane_select_refseq IS NOT NULL`)                                                                                 |
+| `--regulatory`                                           | Bundled in `duckvep_regulation_features` on GRCh38 Ensembl and Merged models                                                                                                                            |
+| `--refseq`, `--merged`                                   | Attach `homo_sapiens_refseq_116_GRCh38.duckdb` or `homo_sapiens_merged_116_GRCh38.duckdb` (`t.transcript_source`)                                                                                       |
+| `--plugin NMD`, `--plugin LoF`                           | `nmd := true` in `duckvep_annotate_sql` + native `duckvep_lof_sql`                                                                                                                                      |
+
 ## Conformance
 
 Across 9 recorded corpora, executable Ensembl VEP and DuckVEP agree on **1,676,727 / 1,676,727** transcript and feature pairs (0 unresolved, 0 discordant). HGVS against VEP `--hgvs`: **358,074 / 358,074** HGVSc and **358,074 / 358,074** HGVSp exact (56,998 from ClinVar chr21). Full report: [conformance](benchmarks/duckvep_conformance.md) · [errata](ERRATA.md).
@@ -140,12 +154,13 @@ Every SQL output below is evaluated live against public Ensembl 116 GRCh38, Clin
 
 ### Prebuilt models ([duckvep-models on Hugging Face](https://huggingface.co/datasets/RgenomicsETL/duckvep-models))
 
-| Model                                | File                                                                                                                                                                  |   Size |
-|--------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------:|
-| Human GRCh38, Ensembl 116            | [`homo_sapiens_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb)               | 1.6 GB |
-| Human GRCh38, RefSeq 116 (RNA edits) | [`homo_sapiens_refseq_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_refseq_116_GRCh38.duckdb) | 1.6 GB |
-| Human GRCh37, Ensembl 116            | [`homo_sapiens_116_GRCh37.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh37.duckdb)               | 0.3 GB |
-| MANE on GRCh37                       | [`mane-grch37/`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/tree/main/ensembl-116/mane-grch37)                                                       |   8 MB |
+| Model                                       | File                                                                                                                                                                  |   Size |
+|---------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------:|
+| Human GRCh38, Ensembl 116                   | [`homo_sapiens_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb)               | 1.6 GB |
+| Human GRCh38, RefSeq 116 (RNA edits)        | [`homo_sapiens_refseq_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_refseq_116_GRCh38.duckdb) | 1.6 GB |
+| Human GRCh38, Merged 116 (Ensembl + RefSeq) | [`homo_sapiens_merged_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_merged_116_GRCh38.duckdb) | 3.1 GB |
+| Human GRCh37, Ensembl 116                   | [`homo_sapiens_116_GRCh37.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh37.duckdb)               | 0.3 GB |
+| MANE on GRCh37                              | [`mane-grch37/`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/tree/main/ensembl-116/mane-grch37)                                                       |   8 MB |
 
 <details>
 <summary>
@@ -391,7 +406,7 @@ WHERE gene_symbol = 'HBB' ORDER BY is_canonical DESC, stable_id;
 
 Build a standalone model from any cache with [`scripts/build_cache_model.R`](scripts/build_cache_model.R) ([RefSeq sources](benchmarks/data/human_refseq_grch38_sources.md)).
 
-### 5. Exporting to Parquet, TSV, or CSQ-annotated VCF
+### 5. Exporting to Parquet, TSV, or BGZF CSQ VCF
 
 Because every annotated row carries `event_index` (exact input ordinal) and `(seq_region, position)`, `SET preserve_insertion_order = false` unlocks full parallel `COPY` throughput without losing orderability *(keep default ordering or add `ORDER BY` when streaming directly into `duckvep_haplotypes`)*:
 
@@ -405,27 +420,20 @@ COPY (SELECT * FROM hbb) TO 'hbb.parquet' (FORMAT parquet, COMPRESSION zstd);
 COPY (SELECT * FROM hbb ORDER BY pos, ref, alt)
   TO 'hbb.tsv' (FORMAT csv, DELIMITER '\t', HEADER true);
 
--- CSQ-annotated VCF (preserving the input header via DuckHTS read_hts_header)
+-- Native BGZF VCF with INFO/CSQ (supports 5-, 8-, or 9-column projections; avoids DuckHTS FORMAT vcf)
 COPY (
-  SELECT line FROM (
-    SELECT 0 AS grp, row_number() OVER () AS ord, line
-    FROM read_hts_header('clinvar_20260706.vcf.gz', mode := 'raw')
-    WHERE NOT starts_with(line, '#CHROM')
-    UNION ALL
-    SELECT 1, 0, '##INFO=<ID=CSQ,Number=.,Type=String,Description="Consequence|IMPACT|HGVSc|HGVSp">'
-    UNION ALL
-    SELECT 2, 0, line FROM read_hts_header('clinvar_20260706.vcf.gz', mode := 'raw')
-    WHERE starts_with(line, '#CHROM')
-    UNION ALL
-    SELECT 3, c.POS,
-      concat_ws(chr(9), c.CHROM, c.POS::VARCHAR, coalesce(c.ID, '.'), c.REF,
-        array_to_string(c.ALT, ','), coalesce(c.QUAL::VARCHAR, '.'), 'PASS',
-        'CSQ=' || string_agg(concat_ws('|', h.consequence, h.impact,
-          coalesce(h.transcript_hgvs, ''), coalesce(h.protein_hgvs, '')), ','))
-    FROM clinvar c JOIN hbb h ON h.clinvar_id = c.ID
-    GROUP BY c.CHROM, c.POS, c.ID, c.REF, c.ALT, c.QUAL
-  ) ORDER BY grp, ord
-) TO 'hbb.annotated.vcf' (FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER '\x01');
+  SELECT '11' AS chrom, pos, ref, alt,
+         string_agg(concat_ws('|', consequence, impact,
+           coalesce(transcript_hgvs, ''), coalesce(protein_hgvs, '')), ',') AS csq
+  FROM hbb
+  GROUP BY pos, ref, alt
+  ORDER BY pos, ref, alt
+) TO 'hbb.annotated.vcf.gz' (
+  FORMAT csq,
+  HEADER_VCF 'clinvar_20260706.vcf.gz',
+  CSQ_TAG 'CSQ',
+  CSQ_FORMAT 'Consequence|IMPACT|HGVSc|HGVSp'
+);
 ```
 
 ## Engineering discipline & errata
