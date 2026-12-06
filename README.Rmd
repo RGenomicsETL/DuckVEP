@@ -112,7 +112,8 @@ Measured on one host (Intel i5-13500, pinned cores, Ensembl 116 GRCh38 model, Du
 | Workload | DuckVEP | Comparison |
 |---|---|---|
 | HG002 in-DB annotation (47.28M rows, 1 core) | **`r s1(vr$compact_count_s)` s** compact · **`r s1(vr$rich_count_s)` s** rich · **`r s1(vr$compact_parquet_s)` s** compact Parquet | [vep-rs 1.1.0](https://github.com/natera-open-source/vep-rs) (`avx2`): `r s1(vr$veprs_s)` s plain TSV (36.26M rows) |
-| HG002 cold end-to-end (1 core: rich joined Parquet vs plain TSV) | `r s1(vr$duckvep_s)` s, `r gib(vr$duckvep_rss)` peak (47.28M rows) | `vep-rs 1.1.0`: `r s1(vr$veprs_s)` s, `r gib(vr$veprs_rss)` peak (36.26M rows) |
+| HG002 cold end-to-end (1 core: whole-genome `:memory:` rich Parquet vs plain TSV) | `r s1(vr$duckvep_s)` s, `r gib(vr$duckvep_rss)` peak (47.28M rows) | `vep-rs 1.1.0`: `r s1(vr$veprs_s)` s, `r gib(vr$veprs_rss)` peak (36.26M rows) |
+| HG002 per-contig sliced, file-backed DB (`memory_limit='512MB'`, 1 core, incl. `read_bcf`) | **12.7 s / 0.27 GiB** compact count · **24.6 s / 0.35 GiB** compact Parquet · **37.0 s / 0.43 GiB** rich Parquet | **1.9×–3.0× less RAM** than `vep-rs 1.1.0` (`0.82 GiB`) for 47.28M rows |
 | HG002 public relation scaling (`r n(pub$variants[[1L]])` alleles, 1 → 4 cores) | Compact: `r n(round(rate("compact", 1)))` → **`r n(round(rate("compact", 4)))`** alleles/s · Rich+HGVS: `r n(round(rate("rich_hgvs", 1)))` → **`r n(round(rate("rich_hgvs", 4)))`** alleles/s | |
 | Whole-genome composition (DeepVariant HG002 + ClinVar + AlphaMissense + constraint + regulation) | **28.8 s** for **88.4M** rich+HGVS joined Parquet rows (5.3 GiB RSS) | Single SQL query, zero glue |
 | HG002 phased whole-coding haplotypes (1 core, model load included) | `r s1(hp$cli_s)` s CLI · `r s1(hp$r_s)` s R | `bcftools csq` `r s1(hp$csq_s)` s (`vep-rs`: unsupported) |

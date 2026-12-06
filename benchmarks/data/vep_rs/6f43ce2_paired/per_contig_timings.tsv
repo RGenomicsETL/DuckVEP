@@ -1,0 +1,4 @@
+mode	threads	cpu_affinity	memory_limit	db_mode	output_rows	wall_s	user_s	sys_s	maxrss_kib
+per_contig_compact_count	1	4	512MB	file_backed	47278065	12.67	12.20	0.30	283840
+per_contig_compact_parquet	1	4	512MB	file_backed	47278065	24.59	23.92	0.65	362288
+per_contig_rich_parquet	1	4	512MB	file_backed	47278065	36.98	35.96	1.01	447892

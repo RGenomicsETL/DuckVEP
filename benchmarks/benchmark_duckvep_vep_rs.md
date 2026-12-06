@@ -64,6 +64,28 @@ vep-rs 1.1.0 median wall time (36.26M plain TSV rows).
 
 </div>
 
+## Memory control: per-contig slicing & file-backed DuckDB
+
+The `2.63 GiB` cold end-to-end RSS above comes from loading the entire
+GRCh38 Ensembl 116 database model into RAM at once (`1.3 GiB` across all
+chromosomes) plus materializing two whole-genome temp tables (`ev` and
+`alleles`, `~0.8 GiB`) and hash-join/Parquet buffers (`~0.5 GiB`).
+Because `duckvep_model_load()` accepts ordinary SQL queries, slicing the
+model into per-contig `.dvsnap` snapshots (`chr1`: 125 MB, `chr2`: 99
+MB, `chr22`: 29 MB), streaming directly from
+`read_bcf(..., region := chrom)` on a file-backed DuckDB database
+(`SET memory_limit = '512MB'`), and calling `duckvep_model_drop()`
+between contigs cuts peak RSS **6×**—to **half of `vep-rs 1.1.0`**—while
+still emitting all 47.28M rows (including bgzipped VCF decoding):
+
+| Mode                                                             |       Rows | Wall time |     Peak RSS |
+|:-----------------------------------------------------------------|-----------:|----------:|-------------:|
+| DuckVEP per-contig, in-DB compact count (incl. bgzip `read_bcf`) | 47,278,065 |   12.67 s | **0.27 GiB** |
+| DuckVEP per-contig, compact Parquet (incl. bgzip `read_bcf`)     | 47,278,065 |   24.59 s | **0.35 GiB** |
+| DuckVEP per-contig, rich joined Parquet (incl. bgzip `read_bcf`) | 47,278,065 |   36.98 s | **0.43 GiB** |
+| DuckVEP whole-genome `:memory:`, rich joined Parquet (baseline)  | 47,278,065 |   33.71 s |     2.63 GiB |
+| vep-rs 1.1.0 (`avx2`), plain TSV                                 | 36,258,238 |   23.22 s |     0.82 GiB |
+
 ## Capabilities and scope
 
 The HG002 timed run above exercises unphased single-variant consequence
