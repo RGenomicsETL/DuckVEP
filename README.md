@@ -62,6 +62,7 @@ Measured on one host (Intel i5-13500, pinned cores, Ensembl 116 GRCh38 model, Du
 | HG002 in-DB annotation (47.28M rows, 1 core)                                                     | **3.4 s** compact · **8.2 s** rich · **16.0 s** compact Parquet                                                  | [vep-rs 1.1.0](https://github.com/natera-open-source/vep-rs) (`avx2`): 23.2 s plain TSV (36.26M rows) |
 | HG002 cold end-to-end (1 core: whole-genome `:memory:` rich Parquet vs plain TSV)                | 33.7 s, 2.6 GiB peak (47.28M rows)                                                                               | `vep-rs 1.1.0`: 23.2 s, 0.8 GiB peak (36.26M rows)                                                    |
 | HG002 per-contig sliced, file-backed DB (`memory_limit='512MB'`, 1 core, incl. `read_bcf`)       | **12.7 s / 0.27 GiB** compact count · **24.6 s / 0.35 GiB** compact Parquet · **37.0 s / 0.43 GiB** rich Parquet | **1.9×–3.0× less RAM** than `vep-rs 1.1.0` (`0.82 GiB`) for 47.28M rows                               |
+| HG002 4-core Parquet (`preserve_insertion_order=false`, 47.28M rows)                             | **1.5 s** compact count · **6.7 s** compact Parquet · **12.0 s** rich joined Parquet                             | `vep-rs 1.1.0 --fork 4`: 11.3 s TSV · 22.4 s Parquet (36.26M rows)                                    |
 | HG002 public relation scaling (4,095,611 alleles, 1 → 4 cores)                                   | Compact: 1,216,759 → **4,380,333** alleles/s · Rich+HGVS: 164,608 → **584,169** alleles/s                        |                                                                                                       |
 | Whole-genome composition (DeepVariant HG002 + ClinVar + AlphaMissense + constraint + regulation) | **28.8 s** for **88.4M** rich+HGVS joined Parquet rows (5.3 GiB RSS)                                             | Single SQL query, zero glue                                                                           |
 | HG002 phased whole-coding haplotypes (1 core, model load included)                               | 8.7 s CLI · 9.1 s R                                                                                              | `bcftools csq` 17.1 s (`vep-rs`: unsupported)                                                         |
@@ -120,11 +121,12 @@ Every SQL output below is evaluated live against public Ensembl 116 GRCh38, Clin
 
 ### Prebuilt models ([duckvep-models on Hugging Face](https://huggingface.co/datasets/RgenomicsETL/duckvep-models))
 
-| Model                     | File                                                                                                                                                    |   Size |
-|---------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|-------:|
-| Human GRCh38, Ensembl 116 | [`homo_sapiens_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb) | 1.8 GB |
-| Human GRCh37, Ensembl 116 | [`homo_sapiens_116_GRCh37.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh37.duckdb) | 0.3 GB |
-| MANE on GRCh37            | [`mane-grch37/`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/tree/main/ensembl-116/mane-grch37)                                         |   8 MB |
+| Model                                | File                                                                                                                                                                  |   Size |
+|--------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|-------:|
+| Human GRCh38, Ensembl 116            | [`homo_sapiens_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh38.duckdb)               | 1.6 GB |
+| Human GRCh38, RefSeq 116 (RNA edits) | [`homo_sapiens_refseq_116_GRCh38.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_refseq_116_GRCh38.duckdb) | 1.6 GB |
+| Human GRCh37, Ensembl 116            | [`homo_sapiens_116_GRCh37.duckdb`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/resolve/main/ensembl-116/homo_sapiens_116_GRCh37.duckdb)               | 0.3 GB |
+| MANE on GRCh37                       | [`mane-grch37/`](https://huggingface.co/datasets/RgenomicsETL/duckvep-models/tree/main/ensembl-116/mane-grch37)                                                       |   8 MB |
 
 <details>
 <summary>
