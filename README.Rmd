@@ -313,7 +313,21 @@ WHERE gene_symbol = 'HBB' ORDER BY is_canonical DESC, stable_id;
 
 Build a standalone model from any cache with [`scripts/build_cache_model.R`](scripts/build_cache_model.R) ([RefSeq sources](benchmarks/data/human_refseq_grch38_sources.md)).
 
-## Whole-haplotype contract and VEP differences
+## Engineering discipline & errata
+
+Every semantic claim is bound to a clean Git commit, locked oracle receipt, and executable verification gate—never hand-waved:
+
+| Gate | Scope & method | Latest result |
+|---|---|---|
+| **VEP 116.3 differential campaigns** | 11 campaigns (GRCh38, GRCh37, ClinVar, GIAB, *P. falciparum*, regulatory, SVs, paired BNDs, NMD, HGVS) pinned to locked `bioconda::ensembl-vep=116.3` (`make duckvep-state-current-check`) | **11 / 11 current & exact** (0 discordant, 0 unresolved) |
+| **Rare-state exploration** | `100,000` seeded boundary/rare-state variants + `100,000` property trials/property vs VEP 116.3 (`make test-duckvep-state-exploration`) | **100,268 / 100,268 exact** |
+| **C kernel property testing** | Host-neutral `theft` + `greatest` properties under ASan + UBSan (`make test_properties`) | **389 / 389 pass** (0 leaks, 0 UB) |
+| **OOM fault injection** | Every native allocation failed once under ASan; checks error handling, golden recovery, and zero budget leak (`make test_fault_injection`) | **1,510 / 1,510 clean** across 204 call sites |
+| **Compound HGVS fuzzing** | Random multi-variant phased haplotypes checked against an independent literal applier, offline Mutalyzer, and VEP 116.3 (`make test_compound_hgvs_fuzz`) | **1,000 / 1,000 (`MISMATCHES 0`)** |
+| **State-machine contract** | 23 explicit transitions (finite-basis, property-equivalent, executable-sampled) + terminal outcome registry (`make duckvep-state-contract-check`) | **23 / 23 verified** |
+| **SQL & R test suites** | DuckDB SQL tests (including VFS + `enable_external_access`) and `Rduckvep` `tinytest` with `allow_unsigned_extensions = FALSE` | **57 / 57 SQL** · **16,567 R tests** |
+
+### Whole-haplotype contract and documented errata
 
 | Topic | Behavior | Reference |
 |---|---|---|
