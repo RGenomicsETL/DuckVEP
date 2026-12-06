@@ -71,6 +71,7 @@ nav.site-nav .project-home {
 
 h2 {
   border-bottom: 1px solid var(--site-line);
+  clear: both;
   color: var(--site-ink);
   margin-top: 2.2em;
   padding-bottom: 0.2em;
@@ -177,17 +178,42 @@ tbody td:first-child strong {
 }
 
 img {
-  background: #ffffff;
-  border: 1px solid var(--site-line);
-  border-radius: 0.45rem;
-  display: block;
-  height: auto;
-  margin: 1.25rem 0;
   max-width: 100%;
 }
 
-.body > p > img {
+img[align="right"] {
+  border: none;
+  float: right;
+  height: 139px;
+  margin: 0 0 1rem 1.5rem;
+  width: auto;
+}
+
+a > img {
+  border: none;
+  display: inline-block;
+  margin: 0 0.25rem 0.25rem 0;
+  vertical-align: middle;
+}
+
+figure {
+  margin: 1.4rem 0;
+}
+
+figure img {
+  background: #ffffff;
+  border: 1px solid var(--site-line);
+  border-radius: 0.45rem;
   box-shadow: 0 1px 3px rgba(28, 36, 48, 0.06);
+  display: block;
+  height: auto;
+  margin: 0;
+}
+
+figcaption {
+  color: var(--site-muted);
+  font-size: 0.88rem;
+  margin-top: 0.4rem;
 }
 
 @media (max-width: 720px) {
