@@ -113,14 +113,14 @@ Exact counts, corpus revisions and descriptive pair statistics
 | revision | corpus                            | model                      | assembly       | species               | oracle_source | oracle    |  pairs | exact         | unresolved | resolved_disagreements | engine_extra | engine_missing | descriptive_independent_pair_upper_95 |
 |:---------|:----------------------------------|:---------------------------|:---------------|:----------------------|:--------------|:----------|-------:|:--------------|-----------:|-----------------------:|-------------:|---------------:|:--------------------------------------|
 | b204dd49 | GRCh38 dbSNP                      | final-dbsnp                | GRCh38         | homo_sapiens          | cache         | VEP 116.0 |  73620 | 73620/73620   |          0 |                      0 |            0 |              0 | 0.01%                                 |
-| 534e05a8 | GRCh38 GIAB                       | final-giab                 | GRCh38         | homo_sapiens          | cache         | VEP 116.3 | 109275 | 109275/109275 |          0 |                      0 |            0 |              0 | 0.00%                                 |
-| 534e05a8 | GRCh38 ClinVar coding             | final-coding               | GRCh38         | homo_sapiens          | cache         | VEP 116.3 | 316019 | 316019/316019 |          0 |                      0 |            0 |              0 | 0.00%                                 |
+| f639706e | GRCh38 GIAB                       | final-giab                 | GRCh38         | homo_sapiens          | cache         | VEP 116.3 | 109275 | 109275/109275 |          0 |                      0 |            0 |              0 | 0.00%                                 |
+| f639706e | GRCh38 ClinVar coding             | final-coding               | GRCh38         | homo_sapiens          | cache         | VEP 116.3 | 316019 | 316019/316019 |          0 |                      0 |            0 |              0 | 0.00%                                 |
 | 22803a40 | GRCh38 ClinVar cross-chromosome   | final-clinvar              | GRCh38         | homo_sapiens          | cache         | VEP 116.0 | 316397 | 316397/316397 |          0 |                      0 |            0 |              0 | 0.00%                                 |
-| 534e05a8 | GRCh37                            | final-grch37               | GRCh37         | homo_sapiens          | cache         | VEP 116.3 | 602224 | 602224/602224 |          0 |                      0 |            0 |              0 | 0.00%                                 |
-| 534e05a8 | P. falciparum                     | plasmodium-falciparum-63   | GCA000002765v3 | plasmodium_falciparum | cache         | VEP 116.3 |  32131 | 32131/32131   |          0 |                      0 |            0 |              0 | 0.01%                                 |
-| 534e05a8 | GRCh38 paired BND                 | grch38_breakend_multichrom | GRCh38         | homo_sapiens          | cache         | VEP 116.3 |  91428 | 91428/91428   |          0 |                      0 |            0 |              0 | 0.00%                                 |
-| 534e05a8 | GRCh38 GIAB + core regulation     | differential               | GRCh38         | homo_sapiens          | cache         | VEP 116.3 |  15409 | 15409/15409   |          0 |                      0 |            0 |              0 | 0.02%                                 |
-| 534e05a8 | GRCh38 exact SV + core regulation | differential               | GRCh38         | homo_sapiens          | cache         | VEP 116.3 | 120224 | 120224/120224 |          0 |                      0 |            0 |              0 | 0.00%                                 |
+| f639706e | GRCh37                            | final-grch37               | GRCh37         | homo_sapiens          | cache         | VEP 116.3 | 602224 | 602224/602224 |          0 |                      0 |            0 |              0 | 0.00%                                 |
+| f639706e | P. falciparum                     | plasmodium-falciparum-63   | GCA000002765v3 | plasmodium_falciparum | cache         | VEP 116.3 |  32131 | 32131/32131   |          0 |                      0 |            0 |              0 | 0.01%                                 |
+| f639706e | GRCh38 paired BND                 | grch38_breakend_multichrom | GRCh38         | homo_sapiens          | cache         | VEP 116.3 |  91428 | 91428/91428   |          0 |                      0 |            0 |              0 | 0.00%                                 |
+| f639706e | GRCh38 GIAB + core regulation     | differential               | GRCh38         | homo_sapiens          | cache         | VEP 116.3 |  15409 | 15409/15409   |          0 |                      0 |            0 |              0 | 0.02%                                 |
+| f639706e | GRCh38 exact SV + core regulation | differential               | GRCh38         | homo_sapiens          | cache         | VEP 116.3 | 120224 | 120224/120224 |          0 |                      0 |            0 |              0 | 0.00%                                 |
 
 </details>
 
@@ -145,8 +145,8 @@ Full conformance ledger, properties and species receipts
 
 | revision | corpus                          | model        | metric | exact           | match | both_absent | discordant |
 |:---------|:--------------------------------|:-------------|:-------|:----------------|------:|------------:|-----------:|
-| 534e05a8 | clinvar_chr21_hgvs_seed113      | differential | HGVSC  | 56,998/56,998   | 44871 |       12127 |          0 |
-| 534e05a8 | clinvar_chr21_hgvs_seed113      | differential | HGVSP  | 56,998/56,998   | 20782 |       36216 |          0 |
+| f639706e | clinvar_chr21_hgvs_seed113      | differential | HGVSC  | 56,998/56,998   | 44871 |       12127 |          0 |
+| f639706e | clinvar_chr21_hgvs_seed113      | differential | HGVSP  | 56,998/56,998   | 20782 |       36216 |          0 |
 | 6ce2ddd8 | hgvs_terminal_multiplication    | differential | HGVSC  | 4/4             |     1 |           3 |          0 |
 | 6ce2ddd8 | hgvs_terminal_multiplication    | differential | HGVSP  | 4/4             |     0 |           4 |          0 |
 | 6ce2ddd8 | state_exploration_seed_16180339 | differential | HGVSC  | 100,268/100,268 | 99169 |        1099 |          0 |
@@ -160,7 +160,7 @@ Full conformance ledger, properties and species receipts
 
 | revision | corpus                          | extension_build               | extension    | model_kind | model        | reference    | reference_index | source_vcf   | input_vcf    | pair_artifact |
 |:---------|:--------------------------------|:------------------------------|:-------------|:-----------|:-------------|:-------------|:----------------|:-------------|:-------------|:--------------|
-| 534e05a8 | clinvar_chr21_hgvs_seed113      | htslib_distclean_make_release | ecff238595ce | duckdb     | 0301905915b0 | 1e74081a49ce | 0998f61682f4    | 7ecec9a75071 | 7ecec9a75071 | 276809783b7f  |
+| f639706e | clinvar_chr21_hgvs_seed113      | htslib_distclean_make_release | e7a08664c67b | duckdb     | 0301905915b0 | 1e74081a49ce | 0998f61682f4    | 4faafe649d83 | c7f024e5ab33 | 4f0467b4c60d  |
 | 6ce2ddd8 | hgvs_terminal_multiplication    | htslib_distclean_make_release | 3213f0a209bf | sql        | b21fbeac2c28 | 01d1f0252130 | 154cbe440869    | bfa15d2786f3 | c4182bf1b769 | eb37a23b382c  |
 | 6ce2ddd8 | state_exploration_seed_16180339 | htslib_distclean_make_release | 3213f0a209bf | sql        | b21fbeac2c28 | 01d1f0252130 | 154cbe440869    | 2d8315a4926a | 53150698e457 | ce7688057f5b  |
 | 6ce2ddd8 | state_exploration_seed_27182818 | htslib_distclean_make_release | 3213f0a209bf | sql        | b21fbeac2c28 | 01d1f0252130 | 154cbe440869    | ec5a793adc6b | 8486a6b4c05e | 2aba7e180609  |
@@ -206,7 +206,7 @@ gate.
 
 | revision | generated_events | transcript_pairs | exact         | unresolved | extra | missing | descriptive_independent_pair_upper_95 |
 |:---------|:-----------------|:-----------------|:--------------|-----------:|------:|--------:|:--------------------------------------|
-| 534e05a8 | 1,004            | 91,428           | 91,428/91,428 |          0 |     0 |       0 | 0.00%                                 |
+| f639706e | 1,004            | 91,428           | 91,428/91,428 |          0 |     0 |       0 | 0.00%                                 |
 
 The generated seed-31 corpus spans chromosomes 1, 2, 7, 21, and X;
 intra- and interchromosomal mates; all four VCF bracket orientations;
@@ -390,6 +390,17 @@ recorded.
 | 2026-12-06 | 534e05a8        | regulation_giab_chr21_seed1                              | differential               |   15409 |       15409 |          0 |      15409 |                   0 | 100.00%    | 0.02%                                 |
 | 2026-12-06 | 534e05a8        | regulation_sv_chr21_seed17                               | differential               |  120224 |      120224 |          0 |     120224 |                   0 | 100.00%    | 0.00%                                 |
 | 2026-12-06 | 534e05a8        | state_exploration_seed_31415927                          | differential               |  100268 |      100268 |          0 |     100268 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | breakend_multichrom_seed31_isolated                      | grch38_breakend_multichrom |   91428 |       91428 |          0 |      91428 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | clinvar_chr21_hgvs_seed113                               | differential               |   56998 |       56998 |          0 |      56998 |                   0 | 100.00%    | 0.01%                                 |
+| 2026-12-06 | f639706e        | final_clinvar_coding_seed113                             | final-coding               |  316019 |      316019 |          0 |     316019 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | final_giab_grch38_seed71                                 | final-giab                 |  109275 |      109275 |          0 |     109275 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | final_grch37_cache_seed37                                | final-grch37               |  602224 |      602224 |          0 |     602224 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | generated_sv_chr22_seed401                               | differential               |  547182 |      547182 |          0 |     547182 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | nmd_clinvar_chr21                                        | ensembl116-grch38-final    | 1353288 |     1353288 |          0 |    1353288 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | plasmodium-falciparum-vep63-seed11663                    | plasmodium-falciparum-63   |   32131 |       32131 |          0 |      32131 |                   0 | 100.00%    | 0.01%                                 |
+| 2026-12-06 | f639706e        | regulation_giab_chr21_seed1                              | differential               |   15409 |       15409 |          0 |      15409 |                   0 | 100.00%    | 0.02%                                 |
+| 2026-12-06 | f639706e        | regulation_sv_chr21_seed17                               | differential               |  120224 |      120224 |          0 |     120224 |                   0 | 100.00%    | 0.00%                                 |
+| 2026-12-06 | f639706e        | state_exploration_seed_31415927                          | differential               |  100268 |      100268 |          0 |     100268 |                   0 | 100.00%    | 0.00%                                 |
 
 ## Randomized executable-VEP state exploration
 
@@ -403,8 +414,8 @@ with differing alleles up to 49 bases.
 
 | revision | seed     | pairs   | exact   | unresolved | resolved_disagreements | descriptive_independent_pair_upper_95_ppm |
 |:---------|:---------|:--------|:--------|:-----------|:-----------------------|:------------------------------------------|
-| 534e05a8 | 31415927 | 100,268 | 100,268 | 0          | 0                      | 36.8                                      |
-| 534e05a8 | combined | 100,268 | 100,268 | 0          | 0                      | 36.8                                      |
+| f639706e | 31415927 | 100,268 | 100,268 | 0          | 0                      | 36.8                                      |
+| f639706e | combined | 100,268 | 100,268 | 0          | 0                      | 36.8                                      |
 
 The combined denominator counts pair comparisons across seed runs, not
 distinct alleles: the 268 fixed witnesses are deliberately shared and
@@ -1426,8 +1437,8 @@ counted once within each corpus.
 | GRCh38 exact SV + core regulation | MODIFIER |  78502 |       78502 |          0 |      78502 |                   0 | 100.00%    | 0.00%                                 |
 
 The source artifact hash and exact Ensembl core/variation build remain
-in `test/duckvep/conformance/data/conformance_history.csv` for audit and
-reruns.
+in `test/duckvep/conformance/data/conformance_history.csv.gz` for audit
+and reruns.
 
 ## Variant-induced NMD
 
@@ -1450,16 +1461,16 @@ with that run is not an identical-workload comparison.
 
 | revision | corpus            | model                   | exact       | mismatches | not comparable | VEP unresolved | DuckVEP unresolved | descriptive independent-pair upper 95% |
 |:---------|:------------------|:------------------------|:------------|-----------:|---------------:|---------------:|-------------------:|:---------------------------------------|
-| 534e05a8 | nmd_clinvar_chr21 | ensembl116-grch38-final | 70521/70521 |          0 |              0 |          29954 |              29954 | 0.01%                                  |
+| f639706e | nmd_clinvar_chr21 | ensembl116-grch38-final | 70521/70521 |          0 |              0 |          29954 |              29954 | 0.01%                                  |
 
 The ledger keeps the prediction confusion matrix rather than only the
 total:
 
 | revision | corpus            | VEP_prediction | DuckVEP_prediction |     n |
 |:---------|:------------------|:---------------|:-------------------|------:|
-| 534e05a8 | nmd_clinvar_chr21 | escaping       | escaping           |  7175 |
-| 534e05a8 | nmd_clinvar_chr21 | triggering     | triggering         | 33392 |
-| 534e05a8 | nmd_clinvar_chr21 | unresolved     | unresolved         | 29954 |
+| f639706e | nmd_clinvar_chr21 | escaping       | escaping           |  7175 |
+| f639706e | nmd_clinvar_chr21 | triggering     | triggering         | 33392 |
+| f639706e | nmd_clinvar_chr21 | unresolved     | unresolved         | 29954 |
 
 VEP projects the complete uploaded `VariationFeature` for the plugin’s
 CDS and exon-position rules. DuckVEP therefore retains both geometries:

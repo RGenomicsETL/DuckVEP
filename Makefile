@@ -210,7 +210,7 @@ duckvep-record-conformance: test-duckvep-differential
 		--history test/duckvep/conformance/data/hgvs_history.csv
 	Rscript test/duckvep/conformance/statistical_conformance.R \
 		--annotations test/duckvep/conformance/results/witnesses_annotations.parquet \
-		--history test/duckvep/conformance/data/conformance_history.csv
+		--history test/duckvep/conformance/data/conformance_history.csv.gz
 
 duckvep-render-reports:
 	DUCKVEP_REPO_ROOT=$(PROJ_DIR) Rscript -e "rmarkdown::render('benchmarks/duckvep_conformance.Rmd', quiet = TRUE)"

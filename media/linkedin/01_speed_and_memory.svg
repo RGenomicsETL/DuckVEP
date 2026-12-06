@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f24"/>
+      <stop offset="55%" stop-color="#141b3d"/>
+      <stop offset="100%" stop-color="#1b2352"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fff100"/>
+      <stop offset="60%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ff4b2b"/>
+    </linearGradient>
+    <linearGradient id="duckBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffe600"/>
+      <stop offset="100%" stop-color="#facc15"/>
+    </linearGradient>
+    <linearGradient id="blueBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="emeraldBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1600" height="7" fill="url(#accentBar)"/>
+  <circle cx="1520" cy="840" r="240" fill="#3b82f6" opacity="0.06"/>
+  <circle cx="120" cy="820" r="190" fill="#fff100" opacity="0.04"/>
+  <rect x="64" y="42" width="10" height="22" rx="3" fill="#fff100"/>
+  <text x="86" y="59" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" letter-spacing="2.2" fill="#fff100">DUCKVEP 2.0  ·  SPEED &amp; MEMORY</text>
+  <text x="64" y="114" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="44" font-weight="800" fill="#ffffff">47.3M Transcript Calls in 1.5s, or 0.27 GiB RAM</text>
+  <text x="64" y="150" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="21" font-weight="400" fill="#cbd5e1">Full whole-genome GRCh38 annotation in plain SQL, benchmarked head-to-head against vep-rs 1.1.0</text>
+
+  <g transform="translate(1485, 34) scale(0.135)">
+    <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="#1f2759" stroke="#fff100" stroke-width="14"/>
+    <rect x="102" y="185" width="316" height="10" rx="5" fill="#fff100"/>
+    <rect x="130" y="170" width="54" height="40" rx="8" fill="#fff100"/>
+    <rect x="215" y="170" width="90" height="40" rx="8" fill="#fff100"/>
+    <rect x="335" y="170" width="60" height="40" rx="8" fill="#fff100"/>
+    <rect x="252" y="156" width="16" height="68" rx="8" fill="#ff4b2b"/>
+    <text x="260" y="348" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="112" font-weight="800" fill="#ffffff">VEP</text>
+    <text x="260" y="455" text-anchor="middle" font-family="'Inter', sans-serif" font-size="68" font-weight="700" fill="#fff100">2.0</text>
+  </g>
+
+  <rect x="64" y="184" width="846" height="624" rx="18" fill="#151b3d" stroke="#2b3872" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <text x="96" y="228" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="24" font-weight="700" fill="#ffffff">4-Thread Head-to-Head (GRCh38 GIAB WGS)</text>
+  <text x="96" y="254" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#94a3b8">4.94M variants  -&gt;  47.28M transcript-consequence rows  ·  same 4 cores (CPUs 0-3)</text>
+  <text x="96" y="286" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#ffffff">DuckVEP  compact count</text>
+  <text x="876" y="286" text-anchor="end" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="600" fill="#fff100">15x vs vep-rs Parquet</text>
+  <rect x="96" y="298" width="640" height="28" rx="6" fill="#0d132b"/>
+  <rect x="96" y="298" width="41.7" height="28" rx="6" fill="url(#duckBar)"/>
+  <text x="151.7" y="318" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#fff100">1.50 s</text>
+  <text x="96" y="362" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#ffffff">DuckVEP  rich count</text>
+  <text x="876" y="362" text-anchor="end" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="600" fill="#fff100">full CSQ + amino acids</text>
+  <rect x="96" y="374" width="640" height="28" rx="6" fill="#0d132b"/>
+  <rect x="96" y="374" width="97.4" height="28" rx="6" fill="url(#duckBar)"/>
+  <text x="207.4" y="394" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#fff100">3.50 s</text>
+  <text x="96" y="438" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#ffffff">DuckVEP  compact Parquet</text>
+  <text x="876" y="438" text-anchor="end" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="600" fill="#34d399">3.4x faster Parquet</text>
+  <rect x="96" y="450" width="640" height="28" rx="6" fill="#0d132b"/>
+  <rect x="96" y="450" width="185.6" height="28" rx="6" fill="url(#emeraldBar)"/>
+  <text x="295.6" y="470" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#34d399">6.67 s</text>
+  <text x="96" y="514" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="500" fill="#cbd5e1">vep-rs 1.1.0  TSV (--fork 4)</text>
+  <text x="876" y="514" text-anchor="end" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="600" fill="#cbd5e1">baseline TSV</text>
+  <rect x="96" y="526" width="640" height="28" rx="6" fill="#0d132b"/>
+  <rect x="96" y="526" width="313.9" height="28" rx="6" fill="#64748b"/>
+  <text x="423.9" y="546" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#cbd5e1">11.28 s</text>
+  <text x="96" y="590" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#ffffff">DuckVEP  rich joined Parquet</text>
+  <text x="876" y="590" text-anchor="end" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="600" fill="#60a5fa">1.9x faster Parquet</text>
+  <rect x="96" y="602" width="640" height="28" rx="6" fill="#0d132b"/>
+  <rect x="96" y="602" width="334.2" height="28" rx="6" fill="url(#blueBar)"/>
+  <text x="444.2" y="622" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#60a5fa">12.01 s</text>
+  <text x="96" y="666" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="500" fill="#cbd5e1">vep-rs 1.1.0  Parquet (--fork 4)</text>
+  <text x="876" y="666" text-anchor="end" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" font-weight="600" fill="#94a3b8">baseline Parquet</text>
+  <rect x="96" y="678" width="640" height="28" rx="6" fill="#0d132b"/>
+  <rect x="96" y="678" width="623.0" height="28" rx="6" fill="#475569"/>
+  <text x="733.0" y="698" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#94a3b8">22.39 s</text>
+  <text x="96" y="782" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="13.5" fill="#94a3b8">SET preserve_insertion_order = false;  COPY (...) TO 'out' (FORMAT parquet, PER_THREAD_OUTPUT);</text>
+  <rect x="938" y="184" width="286" height="162" rx="18" fill="#151b3d" stroke="#fff100" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <text x="964" y="222" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" letter-spacing="1" fill="#fff100">PARQUET EXPORT</text>
+  <text x="964" y="286" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="56" font-weight="800" fill="#ffffff">3.4x</text>
+  <text x="964" y="322" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" fill="#cbd5e1">faster than vep-rs 1.1.0</text>
+  <rect x="1250" y="184" width="286" height="162" rx="18" fill="#151b3d" stroke="#34d399" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <text x="1276" y="222" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" letter-spacing="1" fill="#34d399">PEAK RSS (1 CORE)</text>
+  <text x="1276" y="286" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="56" font-weight="800" fill="#ffffff">0.27</text>
+  <text x="1410" y="286" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="24" font-weight="700" fill="#34d399">GiB</text>
+  <text x="1276" y="322" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" fill="#cbd5e1">3x lower RAM than vep-rs</text>
+  <rect x="938" y="372" width="598" height="436" rx="18" fill="#151b3d" stroke="#2b3872" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <text x="970" y="418" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="24" font-weight="700" fill="#ffffff">Laptop-Scale Memory (Per-Contig Mode)</text>
+  <text x="970" y="445" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#94a3b8">Single core · memory_limit = '512MB' · incl. read_bcf(BCF)</text>
+  <text x="970" y="494" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" fill="#ffffff">DuckVEP  compact count</text>
+  <text x="1504" y="494" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#34d399">0.27 GiB  ·  12.67 s</text>
+  <rect x="970" y="506" width="534" height="24" rx="6" fill="#0d132b"/>
+  <rect x="970" y="506" width="176" height="24" rx="6" fill="url(#emeraldBar)"/>
+  <text x="970" y="566" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" fill="#ffffff">DuckVEP  compact Parquet</text>
+  <text x="1504" y="566" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#fff100">0.35 GiB  ·  24.59 s</text>
+  <rect x="970" y="578" width="534" height="24" rx="6" fill="#0d132b"/>
+  <rect x="970" y="578" width="228" height="24" rx="6" fill="url(#duckBar)"/>
+  <text x="970" y="638" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" fill="#ffffff">DuckVEP  rich Parquet</text>
+  <text x="1504" y="638" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#60a5fa">0.43 GiB  ·  36.98 s</text>
+  <rect x="970" y="650" width="534" height="24" rx="6" fill="#0d132b"/>
+  <rect x="970" y="650" width="280" height="24" rx="6" fill="url(#blueBar)"/>
+  <text x="970" y="710" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="500" fill="#cbd5e1">vep-rs 1.1.0  TSV (1 core)</text>
+  <text x="1504" y="710" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="600" fill="#94a3b8">0.82 GiB  ·  23.20 s</text>
+  <rect x="970" y="722" width="534" height="24" rx="6" fill="#0d132b"/>
+  <rect x="970" y="722" width="534" height="24" rx="6" fill="#64748b"/>
+  <text x="970" y="782" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" fill="#94a3b8">Both engines compute all 47.28M rows. Full benchmark script &amp; CSVs in repo.</text>
+
+  <line x1="64" y1="842" x2="1536" y2="842" stroke="#2d3a6e" stroke-width="1.5"/>
+  <text x="64" y="874" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="600" fill="#cbd5e1">github.com/RGenomicsETL/DuckVEP</text>
+  <text x="480" y="874" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" fill="#94a3b8">Signed DuckDB 2.0 Extension  ·  Ensembl 116 Models on Hugging Face  ·  Browser Wasm Demo</text>
+  <text x="1536" y="874" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#fff100">01 / 04</text>
+</svg>
+

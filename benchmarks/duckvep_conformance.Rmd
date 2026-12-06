@@ -12,7 +12,7 @@ find_duckvep_root <- function(path) {
   repeat {
     required <- c(
       "scripts/readme-evidence.R",
-      "test/duckvep/conformance/data/conformance_history.csv"
+      "test/duckvep/conformance/data/conformance_history.csv.gz"
     )
     if (all(file.exists(file.path(candidate, required)))) return(candidate)
     parent <- dirname(candidate)
@@ -27,7 +27,7 @@ root <- find_duckvep_root(if (length(configured_root)) configured_root[[1L]] els
 source(file.path(root, "scripts", "readme-evidence.R"))
 dir.create(file.path(root, "benchmarks/figures"), showWarnings = FALSE)
 history_path <- file.path(
-  root, "test", "duckvep", "conformance", "data", "conformance_history.csv"
+  root, "test", "duckvep", "conformance", "data", "conformance_history.csv.gz"
 )
 history <- read.csv(
   history_path,
@@ -1960,7 +1960,7 @@ knitr::kable(impact_counts, row.names = FALSE)
 ```
 
 The source artifact hash and exact Ensembl core/variation build remain in
-`test/duckvep/conformance/data/conformance_history.csv` for audit and reruns.
+`test/duckvep/conformance/data/conformance_history.csv.gz` for audit and reruns.
 
 ## Variant-induced NMD
 

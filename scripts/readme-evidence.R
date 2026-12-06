@@ -32,7 +32,7 @@ readme_evidence <- function(root = ".") {
     rows[duckvep_newest_tested(rows$source_revision, ancestry, commit_map), , drop = FALSE]
   }
 
-  history <- read.csv(path("test", "duckvep", "conformance", "data", "conformance_history.csv"),
+  history <- read.csv(path("test", "duckvep", "conformance", "data", "conformance_history.csv.gz"),
     colClasses = c(source_revision = "character"))
   history <- history[history$engine == "duckvep" & history$stratum_kind == "all", ]
   corpora <- data.frame(

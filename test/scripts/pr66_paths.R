@@ -216,7 +216,7 @@ stopifnot(grepl("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", evidence$newest_hgvs_run),
 probe <- readme_evidence
 environment(probe) <- list2env(list(read.csv = function(file, ...) {
   rows <- utils::read.csv(file, ...)
-  if (basename(file) == "conformance_history.csv") {
+  if (basename(file) == "conformance_history.csv.gz") {
     rows$source_revision[rows$corpus == "final_dbsnp157_windows_seed29"] <- "unmapped"
   }
   rows

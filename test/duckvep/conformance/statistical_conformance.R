@@ -870,9 +870,15 @@ if (nzchar(opt$history)) {
   history_tmp <- tempfile(
     pattern = "duckvep-conformance-",
     tmpdir = dirname(opt$history),
-    fileext = ".csv"
+    fileext = if (grepl("\\.gz$", opt$history, ignore.case = TRUE)) ".csv.gz" else ".csv"
   )
-  utils::write.csv(history_rows, history_tmp, row.names = FALSE)
+  if (grepl("\\.gz$", opt$history, ignore.case = TRUE)) {
+    con <- gzfile(history_tmp, open = "wt")
+    utils::write.csv(history_rows, con, row.names = FALSE)
+    close(con)
+  } else {
+    utils::write.csv(history_rows, history_tmp, row.names = FALSE)
+  }
   if (!file.rename(history_tmp, opt$history)) {
     unlink(history_tmp)
     stop("cannot replace history: ", opt$history)

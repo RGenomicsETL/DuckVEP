@@ -248,6 +248,7 @@ my @current_evidence_inputs = (
     'test/duckvep/conformance',
     ':(top,exclude)test/duckvep/conformance/README.md',
     ':(top,exclude)test/duckvep/conformance/data/*history.csv',
+    ':(top,exclude)test/duckvep/conformance/data/*history.csv.gz',
     ':(top,exclude)test/duckvep/conformance/data/state_machine_campaigns.tsv',
     ':(top,exclude)test/duckvep/conformance/results/**',
     'test/duckvep/upstream/check_sources.pl',
@@ -374,8 +375,14 @@ while (my $line = <$cfh>) {
     }
 
     if (!exists $evidence_cache{$evidence_path}) {
-        open my $efh, '<', $evidence_path
-            or die "cannot open $evidence_path: $!\n";
+        my $efh;
+        if ($evidence_path =~ /\.gz\z/) {
+            open $efh, '-|', 'gzip', '-dc', $evidence_path
+                or die "cannot decompress $evidence_path: $!\n";
+        } else {
+            open $efh, '<', $evidence_path
+                or die "cannot open $evidence_path: $!\n";
+        }
         my $evidence_header = <$efh>;
         defined $evidence_header or die "$evidence_path is empty\n";
         chomp $evidence_header;

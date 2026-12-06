@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b0f24"/>
+      <stop offset="55%" stop-color="#141b3d"/>
+      <stop offset="100%" stop-color="#1b2352"/>
+    </linearGradient>
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fff100"/>
+      <stop offset="60%" stop-color="#fb923c"/>
+      <stop offset="100%" stop-color="#ff4b2b"/>
+    </linearGradient>
+    <linearGradient id="duckBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#ffe600"/>
+      <stop offset="100%" stop-color="#facc15"/>
+    </linearGradient>
+    <linearGradient id="blueBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="emeraldBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#34d399"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1600" height="7" fill="url(#accentBar)"/>
+  <circle cx="1520" cy="840" r="240" fill="#3b82f6" opacity="0.06"/>
+  <circle cx="120" cy="820" r="190" fill="#fff100" opacity="0.04"/>
+  <rect x="64" y="42" width="10" height="22" rx="3" fill="#fff100"/>
+  <text x="86" y="59" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" letter-spacing="2.2" fill="#fff100">DUCKVEP 2.0  ·  THE SQL COMPOSITION THESIS</text>
+  <text x="64" y="114" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="44" font-weight="800" fill="#ffffff">One SQL Engine. Zero Glue Scripts.</text>
+  <text x="64" y="150" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="21" font-weight="400" fill="#cbd5e1">Annotate, filter, join conservation/ClinVar, call APIs, and write BGZF VCF or Parquet in one query</text>
+
+  <g transform="translate(1485, 34) scale(0.135)">
+    <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="#1f2759" stroke="#fff100" stroke-width="14"/>
+    <rect x="102" y="185" width="316" height="10" rx="5" fill="#fff100"/>
+    <rect x="130" y="170" width="54" height="40" rx="8" fill="#fff100"/>
+    <rect x="215" y="170" width="90" height="40" rx="8" fill="#fff100"/>
+    <rect x="335" y="170" width="60" height="40" rx="8" fill="#fff100"/>
+    <rect x="252" y="156" width="16" height="68" rx="8" fill="#ff4b2b"/>
+    <text x="260" y="348" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="112" font-weight="800" fill="#ffffff">VEP</text>
+    <text x="260" y="455" text-anchor="middle" font-family="'Inter', sans-serif" font-size="68" font-weight="700" fill="#fff100">2.0</text>
+  </g>
+
+  <rect x="64" y="190" width="400" height="535" rx="18" fill="#151b3d" stroke="#2b3872" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <text x="94" y="232" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" letter-spacing="1.5" fill="#60a5fa">1. DIRECT FILE &amp; CLOUD READS</text>
+  <rect x="94" y="256" width="340" height="86" rx="12" fill="#0d132b" stroke="#263569" stroke-width="1.2"/>
+  <text x="114" y="288" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">VCF / BCF &amp; bigWig / tabix</text>
+  <text x="114" y="316" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14" fill="#60a5fa">DuckHTS: read_bcf · read_bigwig</text>
+  <rect x="94" y="358" width="340" height="86" rx="12" fill="#0d132b" stroke="#263569" stroke-width="1.2"/>
+  <text x="114" y="390" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">Ensembl 116 / RefSeq / Merged</text>
+  <text x="114" y="418" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14" fill="#fff100">Prebuilt .duckdb on Hugging Face</text>
+  <rect x="94" y="460" width="340" height="86" rx="12" fill="#0d132b" stroke="#263569" stroke-width="1.2"/>
+  <text x="114" y="492" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">ClinVar · gnomAD · CADD · BED</text>
+  <text x="114" y="520" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14" fill="#34d399">Parquet / S3 / HTTPS / DuckDB VFS</text>
+  <rect x="94" y="562" width="340" height="136" rx="12" fill="#171f47" stroke="#fff100" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="114" y="596" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="17" font-weight="700" fill="#fff100">No custom plugin ABI needed</text>
+  <text x="114" y="624" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" fill="#cbd5e1">Every conservation track, allele</text>
+  <text x="114" y="648" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" fill="#cbd5e1">frequency table, or external API</text>
+  <text x="114" y="672" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" fill="#cbd5e1">is just another SQL table.</text>
+  <path d="M472 456 L518 456" stroke="#fff100" stroke-width="4" stroke-linecap="round"/>
+  <polygon points="516,445 536,456 516,467" fill="#fff100"/>
+  <rect x="542" y="190" width="516" height="535" rx="18" fill="#18204a" stroke="#fff100" stroke-width="2.2" filter="url(#cardShadow)"/>
+  <text x="572" y="232" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" letter-spacing="1.5" fill="#fff100">2. ONE SQL ENGINE (DUCKDB + DUCKVEP)</text>
+  <rect x="572" y="256" width="456" height="82" rx="12" fill="#0d132b" stroke="#fff100" stroke-width="1.2"/>
+  <text x="594" y="287" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="18" font-weight="700" fill="#fff100">duckvep_annotate_sql(...)</text>
+  <text x="594" y="316" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.2" fill="#cbd5e1">SO consequences · HGVSc/HGVSp · NMD · Regulatory · SVs</text>
+  <rect x="572" y="352" width="220" height="86" rx="12" fill="#0d132b" stroke="#2d3c7a" stroke-width="1.2"/>
+  <text x="592" y="384" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#34d399">duckvep_lof_sql</text>
+  <text x="592" y="410" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" fill="#cbd5e1">Native LOFTEE rules</text>
+  <rect x="808" y="352" width="220" height="86" rx="12" fill="#0d132b" stroke="#2d3c7a" stroke-width="1.2"/>
+  <text x="828" y="384" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#60a5fa">duckvep_haplotypes</text>
+  <text x="828" y="410" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" fill="#cbd5e1">Phased multi-variant</text>
+  <rect x="572" y="452" width="456" height="106" rx="12" fill="#0d132b" stroke="#34d399" stroke-width="1.4"/>
+  <text x="594" y="484" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#ffffff">Relational Joins at Columnar Speed</text>
+  <text x="594" y="512" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" fill="#34d399">· VariantKey / exact hash joins (ClinVar, gnomAD)</text>
+  <text x="594" y="538" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15.5" fill="#34d399">· RegionKey IEJoin: 109x faster interval overlaps</text>
+  <rect x="572" y="572" width="456" height="126" rx="12" fill="#0d132b" stroke="#fb923c" stroke-width="1.4"/>
+  <text x="594" y="604" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#ffffff">Live API Fan-Out Inside SQL</text>
+  <text x="594" y="632" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14.5" fill="#fb923c">ducknng: parallel HTTP calls per variant/gene</text>
+  <text x="594" y="660" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#cbd5e1">Enrich filtered HIGH-impact hits from Ensembl REST,</text>
+  <text x="594" y="682" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#cbd5e1">MyVariant.info, or internal APIs without leaving SQL.</text>
+  <path d="M1066 456 L1112 456" stroke="#fff100" stroke-width="4" stroke-linecap="round"/>
+  <polygon points="1110,445 1130,456 1110,467" fill="#fff100"/>
+  <rect x="1136" y="190" width="400" height="535" rx="18" fill="#151b3d" stroke="#2b3872" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <text x="1166" y="232" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" font-weight="700" letter-spacing="1.5" fill="#34d399">3. ZERO-GLUE OUTPUTS</text>
+  <rect x="1166" y="256" width="340" height="92" rx="12" fill="#0d132b" stroke="#34d399" stroke-width="1.4"/>
+  <text x="1186" y="289" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">Native BGZF VCF Export</text>
+  <text x="1186" y="317" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14" fill="#34d399">COPY (...) TO 'out.vcf.gz'</text>
+  <text x="1186" y="337" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14" fill="#94a3b8">(FORMAT csq, HEADER_VCF ...)</text>
+  <rect x="1166" y="366" width="340" height="82" rx="12" fill="#0d132b" stroke="#263569" stroke-width="1.2"/>
+  <text x="1186" y="398" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">Parquet / DuckLake / Iceberg</text>
+  <text x="1186" y="426" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="14" fill="#fff100">6.67 s for 47.3M rows (4 threads)</text>
+  <rect x="1166" y="466" width="340" height="82" rx="12" fill="#0d132b" stroke="#263569" stroke-width="1.2"/>
+  <text x="1186" y="498" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">R (Rduckvep) · Python · CLI</text>
+  <text x="1186" y="526" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="14.5" fill="#cbd5e1">Signed repo, zero -unsigned flags</text>
+  <rect x="1166" y="566" width="340" height="132" rx="12" fill="#0d132b" stroke="#3b82f6" stroke-width="1.4"/>
+  <text x="1186" y="599" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="19" font-weight="700" fill="#ffffff">Browser-Native (Wasm)</text>
+  <text x="1186" y="627" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#60a5fa">Runs in Chrome/Firefox via</text>
+  <text x="1186" y="651" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#60a5fa">DuckDB-Wasm 2.0 with zero</text>
+  <text x="1186" y="675" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="15" fill="#60a5fa">backend server.</text>
+  <rect x="64" y="748" width="1472" height="72" rx="14" fill="#0d132b" stroke="#2d3c7a" stroke-width="1.5"/>
+  <text x="800" y="791" text-anchor="middle" font-family="'Inter Display', 'Inter', 'DejaVu Sans', sans-serif" font-size="22" font-weight="700" fill="#ffffff">Stop writing Perl/Python glue between annotators.  <tspan fill="#fff100">Compose genomics in SQL.</tspan></text>
+
+  <line x1="64" y1="842" x2="1536" y2="842" stroke="#2d3a6e" stroke-width="1.5"/>
+  <text x="64" y="874" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="600" fill="#cbd5e1">github.com/RGenomicsETL/DuckVEP</text>
+  <text x="480" y="874" font-family="'Inter', 'DejaVu Sans', sans-serif" font-size="16" fill="#94a3b8">Signed DuckDB 2.0 Extension  ·  Ensembl 116 Models on Hugging Face  ·  Browser Wasm Demo</text>
+  <text x="1536" y="874" text-anchor="end" font-family="'DejaVu Sans Mono', 'Go Mono', monospace" font-size="16" font-weight="700" fill="#fff100">02 / 04</text>
+</svg>
+
