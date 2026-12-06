@@ -219,18 +219,18 @@ CREATE OR REPLACE TABLE demo_tx AS
   SELECT 0::UINTEGER AS transcript_index, 0::UINTEGER AS seq_region,
          100::UBIGINT AS transcript_start, 132::UBIGINT AS transcript_end,
          1::TINYINT AS strand, 0::UINTEGER AS gene_index,
-         0::UINTEGER AS transcript_flags,
+         3::UBIGINT AS transcript_flags,
          100::UBIGINT AS cds_start, 132::UBIGINT AS cds_end,
-         'ATGGTGCATCTGACTCCTGAGGAGAAGTCTTAA' AS cds_sequence,
+         'ATGGTGCATCTGACTCCTGAGGAGAAGTCTTAA'::BLOB AS cds_sequence,
          1::UTINYINT AS codon_table,
-         '' AS pre_cds_sequence, 'GGGCCC' AS post_cds_sequence;
+         ''::BLOB AS pre_cds_sequence, ''::BLOB AS post_cds_sequence;
 
 CREATE OR REPLACE TABLE demo_exons AS
   SELECT 0::UINTEGER AS transcript_index, 100::UBIGINT AS exon_start, 132::UBIGINT AS exon_end,
-         1::UINTEGER AS exon_cdna_start, 33::UINTEGER AS exon_cdna_end,
+         1::UBIGINT AS exon_cdna_start, 33::UBIGINT AS exon_cdna_end,
          0::TINYINT AS phase, 0::TINYINT AS end_phase;
 
-SELECT duckvep_model_load('wasm_demo',
+SELECT * FROM duckvep_model_load('wasm_demo',
   'SELECT * FROM demo_regions',
   'SELECT * FROM demo_tx',
   'SELECT * FROM demo_exons',
@@ -254,14 +254,13 @@ ORDER BY e.event_index;`,
       haplo: `-- Phased whole-coding haplotype: two cis SNVs in the same codon (GAG -> ATG = Glu7Met)
 CREATE OR REPLACE TABLE demo_calls AS
   SELECT * FROM (VALUES
-    (0::UBIGINT, 0::UINTEGER, 118::UBIGINT, 'G', 'A', 'sample1', 0::UTINYINT, 1::UBIGINT),
-    (1::UBIGINT, 0::UINTEGER, 119::UBIGINT, 'A', 'T', 'sample1', 0::UTINYINT, 1::UBIGINT)
-  ) t(event_index, seq_region, "position", reference, alternate, sample_id, haplotype_index, phase_set);
+    (0::UBIGINT, 0::UINTEGER, 118::UBIGINT, 'G', 'A', 1, 0::UINTEGER, 0, [1, 0], [true, true], 1::BIGINT),
+    (1::UBIGINT, 0::UINTEGER, 119::UBIGINT, 'A', 'T', 1, 0::UINTEGER, 0, [1, 0], [true, true], 1::BIGINT)
+  ) t(event_index, seq_region, "position", reference, alternate, alt_index, transcript_index, sample_index, alleles, phase_before, phase_set);
 
-SELECT sample_id, haplotype_index, prediction_status, prediction_reason,
-       haplotype_consequences, haplotype_impact,
-       reference_protein, predicted_protein, compound_hgvsp
-FROM duckvep_haplotypes('SELECT * FROM demo_calls', 'wasm_demo');`,
+SELECT transcript_index, prediction_status, haplotype_consequences, haplotype_impact,
+       protein, hgvsc, hgvsp
+FROM duckvep_haplotypes('SELECT * FROM demo_calls', 'wasm_demo', hgvs := true);`,
 
       geom: `-- Inspect DuckVEP allele normalization and interbase geometry
 SELECT pos, ref, alt,
