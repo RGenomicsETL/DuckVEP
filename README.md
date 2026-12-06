@@ -85,6 +85,25 @@ Measured on one host (Intel i5-13500, pinned cores, Ensembl 116 GRCh38 model, Du
 
 Full reports: [vep-rs benchmark & capability matrix](benchmarks/benchmark_duckvep_vep_rs.md) · [throughput & composition](benchmarks/duckvep_throughput.md) · [haplotypes vs csq](benchmarks/data/haplotype_scale/hg002_2417ac9/) · [model load](benchmarks/data/duckvep_model_load.csv).
 
+## SQL composition: replacing plugins with the DuckDB ecosystem
+
+Instead of re-implementing 80+ file-specific plugins, DuckVEP composes directly with DuckDB’s query planner and community extensions—running whole-genome DeepVariant HG002 + ClinVar + ClinvArbitration + AlphaMissense + gene constraint + Ensembl regulation (**88.4M** rich+HGVS Parquet rows) in **28.8 s** with zero glue code:
+
+| Annotation layer                                                                 | Traditional VEP / CLI plugins                          | DuckVEP + DuckDB SQL ecosystem                                                                                                                             |
+|----------------------------------------------------------------------------------|--------------------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| **Exact allele lookups** (ClinVar, AlphaMissense, gnomAD, CADD, SpliceAI, REVEL) | Separate per-plugin parsers & local `.vpd`/tabix files | Hash join on `(chrom, pos, ref, alt)` or 64-bit **VariantKey** over Parquet / `read_bcf` / `read_tabix` (`0.18–0.52 s` on 7.38M WGS alleles)               |
+| **Interval & regulatory overlaps** (Ensembl regulation, BED, GFF, repeats)       | Custom interval code or `--regulatory`                 | **Packed RegionKey IEJoin** (`0.77 s` on 7.38M alleles × 1.38M features—**109× faster** than naive chromosome-hash join)                                   |
+| **Conservation scores** (phyloP, phastCons, GERP)                                | Local bigWig plugin                                    | **[DuckHTS](https://github.com/RGenomicsETL/duckhts)** bigWig / tabix readers joined in SQL (local or remote via DuckDB VFS)                               |
+| **Loss-of-function (LOFTEE)**                                                    | Perl `LoF.pm` / built-in plugin                        | Native SQL [`duckvep_lof_sql`](docs/functions.md#duckvep_lof_sql) + DuckHTS `read_fasta`                                                                   |
+| **Gene / transcript scores** (LOEUF, pLI, G2P, DosageSensitivity)                | Per-plugin TSV loaders                                 | Plain `LEFT JOIN` on `gene_stable_id` / `transcript_stable_id`                                                                                             |
+| **Live external APIs** (ClinGen, Ensembl REST, MyVariant, internal services)     | Unsupported (`vep-rs` refuses URLs)                    | **[`ducknng`](https://github.com/RGenomicsETL/ducknng)** fan-out HTTP/HTTPS (`ducknng_ncurl_table` / `ducknng_parse_body`) in SQL for shortlisted variants |
+| **Cloud & Hugging Face datasets** (`s3://`, `hf://`, `https://`)                 | Local files only                                       | DuckDB `httpfs` + secrets + `SET duckvep_file_system = 'duckdb'`                                                                                           |
+
+<figure>
+<img src="benchmarks/figures/throughput-interval-time-1.png" alt="Packed RegionKey IEJoin vs cgranges vs chromosome-hash interval join" />
+<figcaption aria-hidden="true">Packed RegionKey IEJoin vs cgranges vs chromosome-hash interval join</figcaption>
+</figure>
+
 ## Conformance
 
 Across 9 recorded corpora, executable Ensembl VEP and DuckVEP agree on **1,676,727 / 1,676,727** transcript and feature pairs (0 unresolved, 0 discordant). HGVS against VEP `--hgvs`: **358,074 / 358,074** HGVSc and **358,074 / 358,074** HGVSp exact (56,998 from ClinVar chr21). Full report: [conformance](benchmarks/duckvep_conformance.md) · [errata](ERRATA.md).
