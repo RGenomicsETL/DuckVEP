@@ -4,12 +4,19 @@
 \alias{rduckvep_load}
 \title{Load the bundled DuckVEP extension}
 \usage{
-rduckvep_load(con, extension_path = NULL)
+rduckvep_load(con, extension_path = NULL, home_registry = FALSE)
 }
 \arguments{
-\item{con}{An open DuckDB connection with unsigned extension loading enabled.}
+\item{con}{An open DuckDB connection (for example opened with
+`duckdb::duckdb(config = rduckvep_duckdb_config())`).}
 
-\item{extension_path}{Optional locally built extension artifact.}
+\item{extension_path}{Optional locally built extension artifact. When `NULL`,
+the installation-signed bundled extension is loaded through a local DuckDB
+extension repository with signature verification enabled.}
+
+\item{home_registry}{`TRUE` to allow a temporary repository record below
+`~/.duckdb/extension_repositories` on a connection opened without
+[rduckvep_duckdb_config()].}
 }
 \value{
 Invisibly, the connection.

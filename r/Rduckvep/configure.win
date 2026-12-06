@@ -55,4 +55,5 @@ mkdir -p "$(dirname "$artifact")"
   --library-file "$build/build/libduckvep.dll" --out-file "$artifact" \
   --extension-name duckvep --duckdb-platform "$platform" \
   --duckdb-version "v1.5.6" --extension-version "v${extension_version}" \
-  --abi-type C_STRUCT
+  --abi-type C_STRUCT \
+  --public-key-file "$(dirname "$artifact")/duckvep.pub"

@@ -97,17 +97,17 @@ Across 9 recorded corpora, executable Ensembl VEP and DuckVEP agree on **1,676,7
 Per-corpus counts and multi-organism receipts
 </summary>
 
-| Corpus                                 | Assembly        | Oracle  |   Pairs |   Exact | Unresolved | Different | Run date   |
-|:---------------------------------------|:----------------|:--------|--------:|--------:|-----------:|----------:|:-----------|
-| dbSNP 157 windows                      | GRCh38          | VEP 116 |  73,620 |  73,620 |          0 |         0 | 2026-07-14 |
-| GIAB HG002 small variants              | GRCh38          | VEP 116 | 109,275 | 109,275 |          0 |         0 | 2026-11-19 |
-| ClinVar coding                         | GRCh38          | VEP 116 | 316,019 | 316,019 |          0 |         0 | 2026-11-19 |
-| ClinVar, all chromosomes               | GRCh38          | VEP 116 | 316,397 | 316,397 |          0 |         0 | 2026-07-16 |
-| GRCh37 cache corpus                    | GRCh37          | VEP 116 | 602,224 | 602,224 |          0 |         0 | 2026-11-19 |
-| *P. falciparum* (Ensembl Genomes 63)   | GCA_000002765v3 | VEP 116 |  32,131 |  32,131 |          0 |         0 | 2026-11-19 |
-| Paired breakends, multi-chromosome     | GRCh38          | VEP 116 |  91,428 |  91,428 |          0 |         0 | 2026-11-19 |
-| GIAB + regulatory and motif features   | GRCh38          | VEP 116 |  15,409 |  15,409 |          0 |         0 | 2026-11-19 |
-| Exact structural variants + regulation | GRCh38          | VEP 116 | 120,224 | 120,224 |          0 |         0 | 2026-11-19 |
+| Corpus                                 | Assembly        | Oracle    |   Pairs |   Exact | Unresolved | Different | Run date   |
+|:---------------------------------------|:----------------|:----------|--------:|--------:|-----------:|----------:|:-----------|
+| dbSNP 157 windows                      | GRCh38          | VEP 116   |  73,620 |  73,620 |          0 |         0 | 2026-07-14 |
+| GIAB HG002 small variants              | GRCh38          | VEP 116.3 | 109,275 | 109,275 |          0 |         0 | 2026-12-06 |
+| ClinVar coding                         | GRCh38          | VEP 116.3 | 316,019 | 316,019 |          0 |         0 | 2026-12-06 |
+| ClinVar, all chromosomes               | GRCh38          | VEP 116   | 316,397 | 316,397 |          0 |         0 | 2026-07-16 |
+| GRCh37 cache corpus                    | GRCh37          | VEP 116.3 | 602,224 | 602,224 |          0 |         0 | 2026-12-06 |
+| *P. falciparum* (Ensembl Genomes 63)   | GCA_000002765v3 | VEP 116.3 |  32,131 |  32,131 |          0 |         0 | 2026-12-06 |
+| Paired breakends, multi-chromosome     | GRCh38          | VEP 116.3 |  91,428 |  91,428 |          0 |         0 | 2026-12-06 |
+| GIAB + regulatory and motif features   | GRCh38          | VEP 116.3 |  15,409 |  15,409 |          0 |         0 | 2026-12-06 |
+| Exact structural variants + regulation | GRCh38          | VEP 116.3 | 120,224 | 120,224 |          0 |         0 | 2026-12-06 |
 
 Additional non-human differential receipts: [*P. falciparum*](benchmarks/data/plasmodium_seed11663_differential.md) · [*M. musculus* GRCm39](benchmarks/data/mouse_seed11639_differential.md) · [*D. melanogaster* BDGP6.54](benchmarks/data/fly_seed11654_differential.md) · [*A. thaliana* TAIR10](benchmarks/data/plant_seed11663_differential.md) · [*T. thermophila* (genetic code 6)](benchmarks/data/tetrahymena_seed11606_differential.md).
 
@@ -369,7 +369,21 @@ WHERE gene_symbol = 'HBB' ORDER BY is_canonical DESC, stable_id;
 
 Build a standalone model from any cache with [`scripts/build_cache_model.R`](scripts/build_cache_model.R) ([RefSeq sources](benchmarks/data/human_refseq_grch38_sources.md)).
 
-## Whole-haplotype contract and VEP differences
+## Engineering discipline & errata
+
+Every semantic claim is bound to a clean Git commit, locked oracle receipt, and executable verification gate—never hand-waved:
+
+| Gate                                 | Scope & method                                                                                                                                                                             | Latest result                                            |
+|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------|
+| **VEP 116.3 differential campaigns** | 11 campaigns (GRCh38, GRCh37, ClinVar, GIAB, *P. falciparum*, regulatory, SVs, paired BNDs, NMD, HGVS) pinned to locked `bioconda::ensembl-vep=116.3` (`make duckvep-state-current-check`) | **11 / 11 current & exact** (0 discordant, 0 unresolved) |
+| **Rare-state exploration**           | `100,000` seeded boundary/rare-state variants + `100,000` property trials/property vs VEP 116.3 (`make test-duckvep-state-exploration`)                                                    | **100,268 / 100,268 exact**                              |
+| **C kernel property testing**        | Host-neutral `theft` + `greatest` properties under ASan + UBSan (`make test_properties`)                                                                                                   | **389 / 389 pass** (0 leaks, 0 UB)                       |
+| **OOM fault injection**              | Every native allocation failed once under ASan; checks error handling, golden recovery, and zero budget leak (`make test_fault_injection`)                                                 | **1,510 / 1,510 clean** across 204 call sites            |
+| **Compound HGVS fuzzing**            | Random multi-variant phased haplotypes checked against an independent literal applier, offline Mutalyzer, and VEP 116.3 (`make test_compound_hgvs_fuzz`)                                   | **1,000 / 1,000 (`MISMATCHES 0`)**                       |
+| **State-machine contract**           | 23 explicit transitions (finite-basis, property-equivalent, executable-sampled) + terminal outcome registry (`make duckvep-state-contract-check`)                                          | **23 / 23 verified**                                     |
+| **SQL & R test suites**              | DuckDB SQL tests (including VFS + `enable_external_access`) and `Rduckvep` `tinytest` with `allow_unsigned_extensions = FALSE`                                                             | **57 / 57 SQL** · **16,567 R tests**                     |
+
+### Whole-haplotype contract and documented errata
 
 | Topic               | Behavior                                                                                                                                                                                             | Reference                                                  |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------|

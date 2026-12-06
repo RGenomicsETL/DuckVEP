@@ -1,7 +1,7 @@
 library(tinytest)
 library(DBI)
 con <- dbConnect(duckdb::duckdb(shared_home = FALSE,
-  config = list(allow_unsigned_extensions = "true")))
+  config = Rduckvep::rduckvep_duckdb_config()))
 rduckvep_load(con)
 records <- data.frame(
   event_index = 0:7,

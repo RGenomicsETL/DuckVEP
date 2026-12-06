@@ -332,7 +332,7 @@ op <- add_option(
     "duckvep",
     "upstream",
     "receipts",
-    "vep116_2026-07-22.conda-explicit.txt"
+    "vep116.3_2026-12-06.conda-explicit.txt"
   ),
   help = "explicit Conda lock for the VEP oracle environment [%default]"
 )
@@ -475,7 +475,7 @@ if (!isTRUE(opt$source_audit_only)) {
   )
   if (
     sum(environment_lock == "@EXPLICIT") != 1L ||
-      !any(grepl("/ensembl-vep-116[.]0-", environment_lock)) ||
+      !any(grepl("/ensembl-vep-116[.][0-9]+-", environment_lock)) ||
       !any(grepl("/perl-bioperl-core-1[.]7[.]8-", environment_lock))
   ) {
     die(
@@ -2914,8 +2914,8 @@ component_version <- function(component) {
   trimws(sub("^[^:]+:", "", line))
 }
 oracle_version <- component_version("ensembl-vep")
-if (!identical(oracle_version, "116.0")) {
-  die("expected Ensembl VEP 116.0, found {oracle_version}")
+if (!(oracle_version %in% c("116.0", "116.3"))) {
+  die("expected Ensembl VEP 116.0 or 116.3, found {oracle_version}")
 }
 oracle_details <- if (identical(oracle_mode, "cache")) {
   details <- c(
