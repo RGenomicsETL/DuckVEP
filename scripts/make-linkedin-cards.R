@@ -27,18 +27,17 @@ esc <- function(x) {
   x
 }
 
-MINI_HEX <- '
-  <g transform="translate(1485, 34) scale(0.135)">
-    <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="#1f2759" stroke="#fff100" stroke-width="14"/>
-    <rect x="102" y="185" width="316" height="10" rx="5" fill="#fff100"/>
-    <rect x="130" y="170" width="54" height="40" rx="8" fill="#fff100"/>
-    <rect x="215" y="170" width="90" height="40" rx="8" fill="#fff100"/>
-    <rect x="335" y="170" width="60" height="40" rx="8" fill="#fff100"/>
-    <rect x="252" y="156" width="16" height="68" rx="8" fill="#ff4b2b"/>
-    <text x="260" y="348" text-anchor="middle" font-family="\'DejaVu Sans Mono\', monospace" font-size="112" font-weight="800" fill="#ffffff">VEP</text>
-    <text x="260" y="455" text-anchor="middle" font-family="\'Inter\', sans-serif" font-size="68" font-weight="700" fill="#fff100">2.0</text>
-  </g>
-'
+load_official_hex <- function(path) {
+  raw <- paste(readLines(path, warn = FALSE), collapse = "\n")
+  inner <- sub("^.*?<svg[^>]*>", "", raw)
+  inner <- sub("</svg>\\s*$", "", inner)
+  inner <- gsub("<title[^>]*>.*?</title>", "", inner)
+  inner <- gsub('id="bg"', 'id="hexBg"', inner, fixed = TRUE)
+  inner <- gsub('url(#bg)', 'url(#hexBg)', inner, fixed = TRUE)
+  paste0('  <g transform="translate(1424, 24) scale(0.225)">\n', inner, '\n  </g>\n')
+}
+
+MINI_HEX <- load_official_hex("/root/duckvep/DuckVEP/r/Rduckvep/man/figures/logo.svg")
 
 svg_shell <- function(body, slide_num, kicker, title, subtitle) {
   paste0(

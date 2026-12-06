@@ -1,6 +1,6 @@
 Package: Rduckvep
 Title: 'DuckDB' Variant Consequence and Haplotype Annotation
-Version: 2.0.0.0.1.0
+Version: 2.0.0.9000.0.1.0
 Authors@R: person("Sounkou Mahamane", "Toure", role = c("aut", "cre"), email = "sounkoutoure@gmail.com")
 Description: Builds and loads the bundled 'DuckVEP' extension for 'DuckDB', which predicts the
     consequences of genomic variants on 'Ensembl' and 'RefSeq' transcript models with SQL table functions.
@@ -19,5 +19,5 @@ Imports: DBI, duckdb (>= 2.0.0), openssl
 Suggests: tinytest, Rduckhts
 SystemRequirements: cmake, GNU make, zlib
 Config/Needs/website: pkgdown
-Config/DuckVEP/Version: 2.0.0
+Config/DuckVEP/Version: 2.0.0.9000
 Config/roxygen2/version: 8.1.1
