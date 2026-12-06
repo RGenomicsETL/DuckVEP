@@ -62,7 +62,7 @@ rate <- function(mode, threads) pub$variants_per_second[pub$output_mode == mode 
 
 **Variant effect prediction as a SQL relation inside DuckDB.** Load an Ensembl, RefSeq, or `--merged` transcript model once; consequence classification, HGVSc/HGVSp, phased whole-coding haplotypes, and LOFTEE become ordinary tables you join directly against VCFs, ClinVar, AlphaMissense, or population frequencies, with no intermediate files and no Perl plugin glue. Checked against executable Ensembl VEP 116.3.
 
-[Install](#install) · [Capabilities](#capabilities) · [Benchmarks](#speed) · [Conformance](#conformance) · [Try it](#try-it) · [Functions](docs/functions.md) · [R package](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/)
+[Install](#install) · [Capabilities](#capabilities) · [Benchmarks](#speed) · [Conformance](#conformance) · [Try it](#try-it) · [Functions](docs/functions.md) · [R package](https://rgenomicsetl.github.io/DuckVEP/Rduckvep/) · [Wasm demo](https://rgenomicsetl.github.io/DuckVEP/demo/)
 
 ## Install
 
