@@ -3,7 +3,10 @@
 ## Test environments
 
 * local Ubuntu 24.04.3 LTS, R 4.6.2 (x86_64-pc-linux-gnu), R `duckdb` 2.0.1:
-  `R CMD check --as-cran`, manual and remote incoming checks included
+  `R CMD check --as-cran`, manual and remote incoming checks included (0 errors, 0 warnings, 1 note: New submission)
+* win-builder R-release (R 4.6.2 ucrt): 0 errors, 0 warnings, 1 note (New submission)
+* win-builder R-devel (2026-11-17 r90926 ucrt): 0 errors, 0 warnings, 1 note (New submission)
+* mac-builder r-release-macosx-arm64 (Apple M1, R 4.6.1): OK (0 errors, 0 warnings, 0 notes)
 
 ## R CMD check results
 
