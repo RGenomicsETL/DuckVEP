@@ -243,10 +243,14 @@ rduckvep_load <- function(con, extension_path = NULL, home_registry = FALSE) {
 #' @param dbdir Database path, or `:memory:`.
 #' @param extension_path Optional locally built extension artifact. When `NULL`,
 #'   the bundled signed extension is loaded without enabling unsigned extensions.
+#' @param config Optional named list of additional DuckDB configuration options,
+#'   completed by [rduckvep_duckdb_config()]. For example
+#'   `list(allow_unsigned_extensions = "true")` lets the same connection also
+#'   load an unsigned extension, and `list(threads = "4")` bounds its threads.
 #' @return A DBI connection. Disconnect with `shutdown = TRUE`.
 #' @export
-rduckvep_connect <- function(dbdir = ":memory:", extension_path = NULL) {
-  config <- rduckvep_duckdb_config()
+rduckvep_connect <- function(dbdir = ":memory:", extension_path = NULL, config = list()) {
+  config <- rduckvep_duckdb_config(config)
   if (!is.null(extension_path) && is.null(rduckvep_read_public_key(extension_path))) {
     config$allow_unsigned_extensions <- "true"
   }

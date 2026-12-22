@@ -4,13 +4,18 @@
 \alias{rduckvep_connect}
 \title{Open DuckDB with DuckVEP loaded}
 \usage{
-rduckvep_connect(dbdir = ":memory:", extension_path = NULL)
+rduckvep_connect(dbdir = ":memory:", extension_path = NULL, config = list())
 }
 \arguments{
 \item{dbdir}{Database path, or `:memory:`.}
 
 \item{extension_path}{Optional locally built extension artifact. When `NULL`,
 the bundled signed extension is loaded without enabling unsigned extensions.}
+
+\item{config}{Optional named list of additional DuckDB configuration options,
+completed by [rduckvep_duckdb_config()]. For example
+`list(allow_unsigned_extensions = "true")` lets the same connection also
+load an unsigned extension, and `list(threads = "4")` bounds its threads.}
 }
 \value{
 A DBI connection. Disconnect with `shutdown = TRUE`.

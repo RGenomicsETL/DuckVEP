@@ -1,3 +1,7 @@
+# Rduckvep (development version)
+
+- `rduckvep_connect()` takes `config`, a named list of DuckDB configuration options completed by `rduckvep_duckdb_config()`. `config = list(allow_unsigned_extensions = "true")` opens a connection that loads the signed DuckVEP extension and can also load an unsigned extension of another package.
+
 # Rduckvep 2.0.0.0.1.0
 
 The first release. It bundles DuckVEP 2.0.0.
