@@ -155,21 +155,81 @@ duckvep_stable_artifacts <- function(root, platform) {
   paths <- file.path(list.dirs(root, recursive = FALSE), "duckvep.duckdb_extension")
   paths <- sort(paths[file.exists(paths)])
   stable <- vapply(paths, function(path) {
-    tryCatch({
-      con <- file(path, "rb")
-      on.exit(close(con))
-      seek(con, where = -512, origin = "end")
-      footer <- readBin(con, "raw", n = 512L)
-      if (length(footer) != 512L) return(FALSE)
-      field <- function(i) {
-        bytes <- footer[seq.int((i - 1L) * 32L + 1L, i * 32L)]
-        rawToChar(bytes[bytes != as.raw(0L)])
-      }
-      identical(field(8L), "4") && identical(field(7L), platform) &&
-        identical(field(4L), "C_STRUCT") && grepl("^v1\\.[0-9]+\\.[0-9]+$", field(6L))
-    }, error = function(e) FALSE)
+    footer <- tryCatch(duckvep_read_extension_footer(path), error = function(e) NULL)
+    !is.null(footer) && identical(footer$platform, platform) &&
+      identical(footer$abi_type, "C_STRUCT") &&
+      grepl("^v1\\.[0-9]+\\.[0-9]+$", footer$duckdb_api_version)
   }, logical(1))
   paths[stable]
+}
+
+# The metadata fields of a DuckDB extension footer, or NULL when the file is
+# shorter than the 512-byte footer or does not carry the footer magic.
+duckvep_read_extension_footer <- function(path) {
+  size <- file.size(path)
+  if (is.na(size) || size < 512) return(NULL)
+  con <- file(path, "rb")
+  on.exit(close(con))
+  seek(con, where = -512, origin = "end")
+  footer <- readBin(con, "raw", n = 512L)
+  if (length(footer) != 512L) return(NULL)
+  field <- function(i) {
+    bytes <- footer[seq.int((i - 1L) * 32L + 1L, i * 32L)]
+    rawToChar(bytes[bytes != as.raw(0L)])
+  }
+  if (!identical(field(8L), "4")) return(NULL)
+  list(extension_version = field(5L), duckdb_api_version = field(6L),
+       platform = field(7L), abi_type = field(4L))
+}
+
+# The bundled artifact built for the installed duckdb version.
+rduckvep_bundled_artifact <- function() {
+  file.path(system.file("duckvep_extension", "artifacts", package = "Rduckvep"),
+            paste0("v", as.character(utils::packageVersion("duckdb"))),
+            "duckvep.duckdb_extension")
+}
+
+#' Identity of a DuckVEP extension artifact
+#'
+#' The bundled extension is signed when the package is installed, with a key
+#' made for that installation. Two installations of the same source therefore
+#' hold artifacts whose bytes differ in the 256-byte signature at the end of
+#' the file. `content_sha256` is the SHA-256 of the artifact without that
+#' signature: it is equal for equal builds, so it is the value to record as
+#' the identity of the annotation code. `file_sha256` identifies one installed
+#' file.
+#'
+#' @param extension_path Optional extension artifact. When `NULL`, the bundled
+#'   artifact built for the installed duckdb version.
+#' @return A list with `path`; `extension_version`, `duckdb_api_version`,
+#'   `platform` and `abi_type` from the artifact footer; `signed`, `TRUE` when
+#'   the public key of the installation is beside the artifact;
+#'   `content_sha256`; and `file_sha256`.
+#' @export
+rduckvep_extension_info <- function(extension_path = NULL) {
+  if (is.null(extension_path)) {
+    extension_path <- rduckvep_bundled_artifact()
+  } else {
+    .duckvep_check_strings(extension_path = extension_path)
+  }
+  if (!file.exists(extension_path)) {
+    stop("DuckVEP artifact for installed DuckDB is not available", call. = FALSE)
+  }
+  footer <- duckvep_read_extension_footer(extension_path)
+  if (is.null(footer)) {
+    stop("Not a DuckDB extension artifact: ", extension_path, call. = FALSE)
+  }
+  bytes <- readBin(extension_path, "raw", n = file.size(extension_path))
+  sha256 <- function(x) paste(as.character(openssl::sha256(x)), collapse = "")
+  c(
+    list(path = normalizePath(extension_path, mustWork = TRUE)),
+    footer,
+    list(
+      signed = !is.null(rduckvep_read_public_key(extension_path)),
+      content_sha256 = sha256(bytes[seq_len(length(bytes) - 256L)]),
+      file_sha256 = sha256(bytes)
+    )
+  )
 }
 
 #' DuckDB configuration for loading the signed Rduckvep extension
@@ -219,8 +279,7 @@ rduckvep_load <- function(con, extension_path = NULL, home_registry = FALSE) {
     return(rduckvep_load_artifact(con, extension_path, home_registry = home_registry))
   }
   root <- system.file("duckvep_extension", "artifacts", package = "Rduckvep")
-  exact <- file.path(root, paste0("v", as.character(utils::packageVersion("duckdb"))),
-                     "duckvep.duckdb_extension")
+  exact <- rduckvep_bundled_artifact()
   if (nzchar(root) && file.exists(exact)) {
     return(rduckvep_load_artifact(con, exact, home_registry = home_registry))
   }

@@ -1,6 +1,7 @@
 # Rduckvep (development version)
 
 - `rduckvep_connect()` takes `config`, a named list of DuckDB configuration options completed by `rduckvep_duckdb_config()`. `config = list(allow_unsigned_extensions = "true")` opens a connection that loads the signed DuckVEP extension and can also load an unsigned extension of another package.
+- `rduckvep_extension_info()` returns the path, footer fields and SHA-256 identities of the bundled extension. The extension is signed with a key made at installation, so the file differs between two installations of one source; `content_sha256` leaves the signature out and is equal for equal builds.
 
 # Rduckvep 2.0.0.0.1.0
 
